@@ -83,7 +83,9 @@ function build() {
   q("a_g").onclick = google;
   q("a_fp").onclick = forgot;
   q("a_f").onsubmit = submit;
-  dlg.addEventListener("click", e => { if (e.target.id === "a_tg") setMode(mode === "in" ? "up" : "in"); });
+  q("a_sw").addEventListener("click", e => {
+    if (e.target.id === "a_tg") setMode(mode === "in" ? "up" : "in");
+  });
 }
 
 function setMode(m) {
