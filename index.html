@@ -79,6 +79,31 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.5)}
 .badge{display:inline-block;background:var(--tint);color:var(--g);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700}
 .so{margin-top:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;font-weight:600}
 .code{font:700 24px/1.2 'Bricolage Grotesque',sans-serif;letter-spacing:.04em;background:var(--tint);color:var(--g);border-radius:10px;padding:12px;text-align:center;margin:12px 0;user-select:all}
+.plink{background:none;border:0;padding:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.ph.plink{background:var(--tint);width:100%;display:grid;place-items:center}
+.p h3 .plink:hover{color:var(--g);text-decoration:underline}
+dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padding:0}
+.pdp .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+.pdp .bd{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:16px}
+@media (max-width:640px){.pdp .bd{grid-template-columns:1fr}}
+.gal .main{height:260px;border-radius:12px;background:var(--tint);display:grid;place-items:center;font-size:84px;overflow:hidden}
+.gal .main img{width:100%;height:100%;object-fit:contain}
+.thumbs{display:flex;gap:8px;margin-top:8px;overflow-x:auto}
+.thumbs button{width:56px;height:56px;border:2px solid var(--line);border-radius:8px;padding:0;background:var(--card);overflow:hidden;flex:none}
+.thumbs button[aria-current="true"]{border-color:var(--g)}
+.thumbs img{width:100%;height:100%;object-fit:cover}
+.pdp h2{font-size:26px}
+.pdp .desc{white-space:pre-line;margin:10px 0}
+.pt{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+.pt th,.pt td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.pt tr.on{background:var(--tint);font-weight:700}
+.buy{display:flex;gap:8px;align-items:center;margin-top:12px}
+.buy input{width:90px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.buy .cta{flex:1}
+.buy .cta:disabled{opacity:.5}
+.quote{font-size:15px;margin-top:8px}
+.rel{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.sm{display:inline-block;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 12px;font-weight:600;text-decoration:none;font-size:14px}
 @media (prefers-reduced-motion:reduce){#drawer{transition:none}}
 </style>
 </head>
@@ -133,6 +158,11 @@ Wholesale trade · Business Name No. 10080660
 <div id="acctBody"></div>
 </dialog>
 
+<dialog class="dlg pdp" id="pdpDlg" aria-labelledby="pdpT">
+<div class="hd"><span class="mut" id="pdpC"></span><button class="x" data-pc="1" aria-label="Close">×</button></div>
+<div class="bd" id="pdpB"></div>
+</dialog>
+
 <dialog class="dlg" id="doneDlg" aria-labelledby="doneT">
 <div class="dh" style="padding:0 0 10px;border:0"><h2 id="doneT">Order placed</h2><button class="x" data-cl="doneDlg" aria-label="Close">×</button></div>
 <p>Save this tracking code. You can use it to check your order any time.</p>
@@ -176,7 +206,7 @@ async function load() {
     $("grid").innerHTML = '<p class="empty">We could not load products. Check your connection and refresh.</p>';
     return;
   }
-  chips(); grid(); draw();
+  chips(); grid(); draw(); route();
 }
 function chips() {
   const cs = ["All", ...new Set(P.map(p => p.category).filter(Boolean))];
@@ -186,12 +216,87 @@ function grid() {
   const l = P.filter(p => (cat === "All" || p.category === cat) && p.name.toLowerCase().includes(term));
   $("grid").innerHTML = l.length ? l.map(p => {
     const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(p.unit) + "s: " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
-    const pic = p.imageUrl ? `<img src="${esc(p.imageUrl)}" alt="" loading="lazy">` : esc(p.emoji || "🛒");
-    return `<article class="p"><div class="ph" aria-hidden="true">${pic}</div><h3>${esc(p.name)}</h3>
+    const im = imgs(p)[0], pic = im ? `<img src="${esc(im)}" alt="" loading="lazy">` : esc(p.emoji || "🛒");
+    return `<article class="p"><button class="ph plink" data-o="${esc(p.id)}" aria-label="View ${esc(p.name)}">${pic}</button><h3><button class="plink" data-o="${esc(p.id)}">${esc(p.name)}</button></h3>
 <div class="price">${nf(p.tiers[0].price)} <span class="mut">per ${esc(p.unit)}</span></div><div class="tiers">${tiers}</div>
 <button class="add" data-a="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></article>`;
   }).join("") : '<p class="empty">No products match. Try another word or category.</p>';
 }
+
+/* ---------- Product page ---------- */
+const BASE_TITLE = document.title;
+const imgs = p => (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : []));
+let pdpId = null;
+const pdpQty = () => Math.max(1, Math.floor(Number($("pdpQty").value)) || 1);
+
+function renderPdp() {
+  const p = find(pdpId), im = imgs(p);
+  const thumbs = im.length > 1 ? `<div class="thumbs">${im.map((s, i) => `<button data-ti="${i}" aria-label="Photo ${i + 1}" aria-current="${i === 0}"><img src="${esc(s)}" alt=""></button>`).join("")}</div>` : "";
+  const rows = p.tiers.map((t, i) => {
+    const nx = p.tiers[i + 1];
+    const off = t.price < p.tiers[0].price ? Math.round((1 - t.price / p.tiers[0].price) * 100) + "% off" : "Standard price";
+    return `<tr data-min="${t.min}" data-max="${nx ? nx.min - 1 : 1e9}"><td>${t.min}${nx ? "–" + (nx.min - 1) : "+"} ${esc(p.unit)}s</td><td>${nf(t.price)}</td><td>${off}</td></tr>`;
+  }).join("");
+  const rel = P.filter(x => x.id !== p.id && x.category === p.category).slice(0, 4);
+  const wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hello ÀTẸMART HUB, I’m interested in " + p.name + ": " + location.href);
+  $("pdpC").textContent = p.category || "";
+  $("pdpB").innerHTML = `<div class="gal"><div class="main" id="pdpMain">${im[0] ? `<img src="${esc(im[0])}" alt="${esc(p.name)}">` : esc(p.emoji || "🛒")}</div>${thumbs}</div>
+<div><h2 id="pdpT">${esc(p.name)}</h2>
+${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
+<table class="pt"><thead><tr><th>Quantity</th><th>Price per ${esc(p.unit)}</th><th>Saving</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="buy"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(p.unit)}s"><button class="cta" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></div>
+<div class="quote" id="pdpQuote"></div><div class="hint" id="pdpMsg" role="status"></div>
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><a class="sm" href="${wa}" target="_blank" rel="noopener">Ask on WhatsApp</a><button class="sm" data-sh="1">Share</button></div>
+${rel.length ? `<div class="mut" style="margin-top:16px">More in ${esc(p.category)}</div><div class="rel">${rel.map(r => `<button class="sm" data-o="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>` : ""}</div>`;
+  $("pdpQty").addEventListener("input", updatePdp);
+  updatePdp();
+}
+function updatePdp() {
+  const p = find(pdpId), q = pdpQty(), u = unit(p, q);
+  $("pdpQuote").textContent = `${q} ${p.unit}${q === 1 ? "" : "s"} × ${nf(u)} = ${nf(u * q)}`;
+  $("pdpB").querySelectorAll("tbody tr").forEach(r => r.classList.toggle("on", q >= +r.dataset.min && q <= +r.dataset.max));
+}
+function openPdp(id, push = true) {
+  const p = find(id);
+  if (!p) return;
+  pdpId = id;
+  if (push && location.hash !== "#p/" + id) history.pushState(null, "", "#p/" + id);
+  document.title = p.name + " – ÀTẸMART HUB";
+  renderPdp();
+  if (!$("pdpDlg").open) $("pdpDlg").showModal();
+  $("pdpDlg").scrollTop = 0;
+}
+function route() {
+  const m = location.hash.match(/^#p\/([^/]+)$/);
+  if (m && find(m[1])) openPdp(m[1], false);
+  else if ($("pdpDlg").open) $("pdpDlg").close();
+}
+window.addEventListener("popstate", route);
+$("pdpDlg").addEventListener("close", () => {
+  document.title = BASE_TITLE; pdpId = null;
+  if (/^#p\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-sh],[data-vc],[data-pc]");
+  if (!b) return;
+  const d = b.dataset, p = pdpId && find(pdpId);
+  if (d.o) openPdp(d.o);
+  if (d.pc) $("pdpDlg").close();
+  if (d.ti && p) {
+    $("pdpMain").innerHTML = `<img src="${esc(imgs(p)[+d.ti])}" alt="${esc(p.name)}">`;
+    $("pdpB").querySelectorAll(".thumbs button").forEach(t => t.setAttribute("aria-current", t === b));
+  }
+  if (d.pa && p) {
+    const q = pdpQty(); cart[p.id] = (cart[p.id] || 0) + q; draw();
+    $("pdpMsg").innerHTML = `Added ${q} to your cart. <button class="lk" data-vc="1">View cart</button>`;
+  }
+  if (d.vc) { $("pdpDlg").close(); drawer(true); }
+  if (d.sh && p) {
+    const url = location.href;
+    if (navigator.share) navigator.share({ title: p.name, url }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $("pdpMsg").textContent = "Link copied."; }, () => {});
+  }
+});
 
 /* ---------- Cart ---------- */
 function draw() {

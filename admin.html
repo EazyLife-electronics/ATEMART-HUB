@@ -56,10 +56,11 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </div>
 <label for="tr">Price breaks (minimum quantity : price per unit, separated by commas)</label>
 <input id="tr" required placeholder="1:78000, 5:76000, 20:74000">
-<div class="two">
-<div><label for="em2">Emoji (shown if no image)</label><input id="em2" placeholder="🌾"></div>
-<div><label for="im">Image link (optional)</label><input id="im" type="url" placeholder="https://…"></div>
-</div>
+<label for="de">Description (shown on the product page)</label>
+<textarea id="de" rows="4" maxlength="1500" placeholder="Parboiled long-grain rice, 50kg bag. Clean and stone-free. Good for shops and restaurants."></textarea>
+<label for="im">Photo links, one per line (the first is the main photo, up to 6)</label>
+<textarea id="im" rows="3" placeholder="https://ik.imagekit.io/your-id/rice-1.jpg"></textarea>
+<label for="em2">Emoji (shown when there is no photo)</label><input id="em2" placeholder="🌾">
 <label><input id="st" type="checkbox" checked style="width:auto;margin-right:6px">In stock</label>
 <div class="err" id="ferr" role="status"></div>
 <button type="submit" id="fs">Save product</button>
@@ -139,7 +140,9 @@ $("f").onsubmit = async e => {
   e.preventDefault();
   const tiers = parseTiers($("tr").value);
   if (!tiers) { $("ferr").textContent = "Price breaks must look like 1:78000, 5:76000."; return; }
-  const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers, emoji: $("em2").value.trim(), imageUrl: $("im").value.trim(), inStock: $("st").checked };
+  const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
+  if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
+  const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), inStock: $("st").checked };
   try {
     if (editId) await setDoc(doc(db, "products", editId), data, { merge: true });
     else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
@@ -152,7 +155,9 @@ $("pl").onclick = async e => {
     const p = products.find(x => x.id === d.e); editId = p.id;
     $("nm").value = p.name; $("ct").value = p.category; $("un").value = p.unit;
     $("tr").value = p.tiers.map(t => t.min + ":" + t.price).join(", ");
-    $("em2").value = p.emoji || ""; $("im").value = p.imageUrl || ""; $("st").checked = p.inStock !== false;
+    $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false;
+    $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("\n");
+    $("de").value = p.description || "";
     $("ft").textContent = "Edit product"; $("fc").hidden = false; window.scrollTo(0, 0);
   }
   if (d.d && confirm("Delete this product?")) { await deleteDoc(doc(db, "products", d.d)); loadProducts(); }
