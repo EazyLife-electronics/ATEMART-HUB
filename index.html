@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ÀTẸMART HUB – Wholesale in Ibadan</title>
+<meta name="description" content="ÀTẸMART HUB: bulk groceries and household goods in Ibadan. Lower prices as you buy more. Order online and we deliver.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b6b21">
+<meta property="og:title" content="ÀTẸMART HUB – Wholesale in Ibadan">
+<meta property="og:description" content="Bulk groceries and household goods in Ibadan. Lower prices as you buy more.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#1b6b21;--g2:#0f4a15;--o:#f26522;--y:#f9a61a;--bg:#fbfaf6;--card:#fff;--ink:#16221a;--mut:#5b6a5f;--line:#dfe5dc;--tint:#eaf3e6;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--g:#5fbf68;--g2:#0f2a14;--bg:#0e1710;--card:#16231a;--ink:#eef4ec;--mut:#9db0a1;--line:#27382b;--tint:#1a2c1e;--on:#0e1710}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+h1,h2,h3{font-family:'Bricolage Grotesque',Figtree,system-ui,sans-serif;line-height:1.1;margin:0}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar{max-width:1100px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;text-decoration:none;font:800 20px 'Bricolage Grotesque',sans-serif;color:var(--g)}
+.brand img{width:32px;height:32px}
+.brand b{color:var(--o)}
+.search{flex:1;min-width:60px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.cartbtn{background:var(--g);color:var(--on);border:0;border-radius:10px;padding:10px 14px;font-weight:700;white-space:nowrap}
+.acct{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 12px;font-weight:600;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.hero{background:var(--g2);color:#fff;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0 0 0 auto;width:46%;opacity:.35;background:linear-gradient(135deg,transparent 25%,#2e8c35 25% 50%,transparent 50% 75%,#2e8c35 75%) 0 0/48px 48px}
+.hero .in{max-width:1100px;margin:auto;padding:44px 16px 40px;position:relative}
+.hero h1{font-size:clamp(32px,7vw,56px);font-weight:800;max-width:14ch}
+.hero p{max-width:46ch;margin:14px 0 22px;color:#d6e8d3}
+.cta{display:inline-block;background:var(--o);color:#fff;border:0;border-radius:10px;padding:12px 20px;font-weight:700;text-decoration:none;text-align:center}
+.sweep{height:6px;background:linear-gradient(90deg,var(--y),var(--o))}
+main{max-width:1100px;margin:auto;padding:24px 16px 40px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:18px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--g);border-color:var(--g);color:var(--on)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.p{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.ph{height:110px;border-radius:8px;background:var(--tint);display:grid;place-items:center;font-size:42px;overflow:hidden}
+.ph img{width:100%;height:100%;object-fit:cover}
+.p h3{font-size:17px}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:700;font-size:18px}
+.tiers{font-size:13px;color:var(--mut);border-top:1px dashed var(--line);padding-top:6px}
+.tiers b{color:var(--o)}
+.add{margin-top:auto;background:var(--tint);color:var(--g);border:1px solid var(--g);border-radius:8px;padding:9px;font-weight:700}
+.add:disabled{opacity:.5;cursor:not-allowed}
+.track{max-width:1100px;margin:0 auto;padding:0 16px 50px}
+.track h2{font-size:22px;margin-bottom:10px}
+.trow{display:flex;gap:8px;max-width:480px}
+.trow input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;text-transform:uppercase}
+.trow button{background:var(--g);color:var(--on);border:0;border-radius:10px;padding:10px 16px;font-weight:700}
+#tr{margin-top:12px;max-width:480px}
+footer{background:var(--g2);color:#cfe3cc;padding:28px 16px;font-size:14px}
+footer div{max-width:1100px;margin:auto}
+#drawer{position:fixed;inset:0 0 0 auto;width:min(420px,100%);background:var(--bg);border-left:1px solid var(--line);z-index:9;transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
+#drawer.open{transform:none}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+#items{flex:1;overflow:auto;padding:8px 16px}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.df{padding:14px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
+.df input,.df textarea{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;width:100%}
+.tot{display:flex;justify-content:space-between;font-weight:700;font-size:18px}
+.x{background:none;border:0;color:var(--ink);font-size:24px}
+.empty{padding:30px 0;text-align:center;color:var(--mut)}
+#msg{color:var(--o);font-size:14px;min-height:1em}
+.hint{font-size:13px;color:var(--mut)}
+.lk{background:none;border:0;color:var(--g);text-decoration:underline;padding:0;font:inherit}
+dialog.dlg{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:18px;width:min(420px,calc(100% - 24px));max-height:85vh}
+dialog.dlg::backdrop{background:rgba(0,0,0,.5)}
+.ord{border-top:1px solid var(--line);padding:10px 0;font-size:15px}
+.badge{display:inline-block;background:var(--tint);color:var(--g);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700}
+.so{margin-top:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;font-weight:600}
+.code{font:700 24px/1.2 'Bricolage Grotesque',sans-serif;letter-spacing:.04em;background:var(--tint);color:var(--g);border-radius:10px;padding:12px;text-align:center;margin:12px 0;user-select:all}
+@media (prefers-reduced-motion:reduce){#drawer{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<a class="brand" href="./"><img src="logo.svg" alt="" width="32" height="32"><span>ÀTẸ<b>Mart</b></span></a>
+<input id="q" class="search" type="search" placeholder="Search rice, oil, soap…" aria-label="Search products">
+<button class="acct" id="acct">Sign in</button>
+<button class="cartbtn" id="open">Cart (<span id="n">0</span>)</button>
+</div></header>
+
+<section class="hero"><div class="in">
+<h1>Wholesale, delivered across Ibadan.</h1>
+<p>Stock your shop, restaurant or home with bulk groceries and household goods. The more you buy, the lower the price per unit.</p>
+<a class="cta" href="#shop">Browse products</a>
+</div></section>
+<div class="sweep"></div>
+
+<main id="shop">
+<div class="chips" id="chips"></div>
+<div class="grid" id="grid"><p class="empty">Loading products…</p></div>
+</main>
+
+<section class="track" id="track">
+<h2>Track an order</h2>
+<div class="trow"><input id="tc" placeholder="Tracking code, e.g. AT-7K2M9QXA" aria-label="Tracking code" autocomplete="off"><button id="tb">Track</button></div>
+<div id="tr" role="status"></div>
+</section>
+
+<footer><div>
+<strong>ÀTẸMART HUB</strong><br>
+21, Popoyemoja, Molete, Ibadan, Oyo State, Nigeria<br>
+Wholesale trade · Business Name No. 10080660
+</div></footer>
+
+<aside id="drawer" aria-label="Your cart" aria-hidden="true">
+<div class="dh"><h2>Your cart</h2><button class="x" id="close" aria-label="Close cart">×</button></div>
+<div id="items"></div>
+<div class="df">
+<div class="tot"><span>Total</span><span id="total">₦0</span></div>
+<div class="hint" id="gh"></div>
+<input id="nm" placeholder="Your name" aria-label="Your name" autocomplete="name">
+<input id="ph" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
+<textarea id="ad" rows="2" placeholder="Delivery address in Ibadan" aria-label="Delivery address"></textarea>
+<div id="msg" role="status"></div>
+<button class="cta" id="send">Place order</button>
+</div>
+</aside>
+
+<dialog class="dlg" id="acctDlg" aria-labelledby="acctT">
+<div class="dh" style="padding:0 0 10px;border:0"><h2 id="acctT">Your account</h2><button class="x" data-cl="acctDlg" aria-label="Close">×</button></div>
+<div id="acctBody"></div>
+</dialog>
+
+<dialog class="dlg" id="doneDlg" aria-labelledby="doneT">
+<div class="dh" style="padding:0 0 10px;border:0"><h2 id="doneT">Order placed</h2><button class="x" data-cl="doneDlg" aria-label="Close">×</button></div>
+<p>Save this tracking code. You can use it to check your order any time.</p>
+<div class="code" id="doneCode"></div>
+<p class="mut">Send the order to us on WhatsApp so we can confirm stock, delivery fee and payment.</p>
+<a class="cta" id="doneWa" target="_blank" rel="noopener" style="display:block">Send on WhatsApp</a>
+</dialog>
+
+<script type="module">
+import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
+import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { WHATSAPP } from "./firebase-config.js";
+
+let P = [], cart = {}, cat = "All", term = "", user = null;
+const nf = x => "₦" + Number(x).toLocaleString("en-NG");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const find = id => P.find(p => p.id === id);
+const unit = (p, q) => { let u = p.tiers[0].price; p.tiers.forEach(t => { if (q >= t.min) u = t.price; }); return u; };
+const who = u => u.displayName || u.email.split("@")[0];
+const day = ts => ts ? ts.toDate().toLocaleDateString("en-NG") : "Just now";
+
+// Tracking code: AT- plus 10 characters from a 32-letter set, using the browser's secure random generator
+function newCode() {
+  const set = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint8Array(10);
+  crypto.getRandomValues(a);
+  return "AT-" + Array.from(a, x => set[x % 32]).join("");
+}
+
+try { cart = JSON.parse(localStorage.getItem("atemart-cart")) || {}; } catch (e) {}
+const save = () => { try { localStorage.setItem("atemart-cart", JSON.stringify(cart)); } catch (e) {} };
+
+/* ---------- Products ---------- */
+async function load() {
+  try {
+    const snap = await getDocs(query(collection(db, "products"), orderBy("name")));
+    P = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.tiers && p.tiers.length);
+    P.forEach(p => p.tiers.sort((a, b) => a.min - b.min));
+    Object.keys(cart).forEach(id => { if (!find(id)) delete cart[id]; });
+  } catch (e) {
+    $("grid").innerHTML = '<p class="empty">We could not load products. Check your connection and refresh.</p>';
+    return;
+  }
+  chips(); grid(); draw();
+}
+function chips() {
+  const cs = ["All", ...new Set(P.map(p => p.category).filter(Boolean))];
+  $("chips").innerHTML = cs.map(c => `<button class="chip" aria-pressed="${c === cat}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+}
+function grid() {
+  const l = P.filter(p => (cat === "All" || p.category === cat) && p.name.toLowerCase().includes(term));
+  $("grid").innerHTML = l.length ? l.map(p => {
+    const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(p.unit) + "s: " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
+    const pic = p.imageUrl ? `<img src="${esc(p.imageUrl)}" alt="" loading="lazy">` : esc(p.emoji || "🛒");
+    return `<article class="p"><div class="ph" aria-hidden="true">${pic}</div><h3>${esc(p.name)}</h3>
+<div class="price">${nf(p.tiers[0].price)} <span class="mut">per ${esc(p.unit)}</span></div><div class="tiers">${tiers}</div>
+<button class="add" data-a="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></article>`;
+  }).join("") : '<p class="empty">No products match. Try another word or category.</p>';
+}
+
+/* ---------- Cart ---------- */
+function draw() {
+  let tot = 0, cnt = 0;
+  const ids = Object.keys(cart).filter(find);
+  $("items").innerHTML = ids.length ? ids.map(id => {
+    const p = find(id), q = cart[id], u = unit(p, q), sub = u * q; tot += sub; cnt += q;
+    return `<div class="row"><div><strong>${esc(p.name)}</strong><div class="mut">${nf(u)} per ${esc(p.unit)}</div></div><strong>${nf(sub)}</strong>
+<div class="qty"><button data-m="${esc(id)}" aria-label="Decrease">−</button><span>${q}</span><button data-p="${esc(id)}" aria-label="Increase">+</button></div></div>`;
+  }).join("") : '<p class="empty">Your cart is empty. Add products to start an order.</p>';
+  $("total").textContent = nf(tot); $("n").textContent = cnt; save();
+}
+const drawer = o => { $("drawer").classList.toggle("open", o); $("drawer").setAttribute("aria-hidden", !o); };
+
+/* ---------- Account (optional) ---------- */
+function paintUser() {
+  $("acct").textContent = user ? who(user) : "Sign in";
+  $("gh").innerHTML = user
+    ? `Signed in as ${esc(user.email)}. This order will appear in your account.`
+    : 'Ordering as a guest. <button class="lk" data-si="1">Sign in</button> to keep track of your orders (optional).';
+  if (user && !$("nm").value) $("nm").value = user.displayName || "";
+}
+onAuthStateChanged(auth, u => { user = u; paintUser(); });
+document.addEventListener("auth-profile", paintUser);
+
+async function showAccount() {
+  $("acctBody").innerHTML = `<p><strong>${esc(who(user))}</strong><br><span class="mut">${esc(user.email)}</span></p>
+${user.emailVerified ? "" : '<p class="hint">Your email isn’t verified yet. Check your inbox for our link. <button class="lk" data-rv="1">Resend link</button></p>'}
+<h3 style="font-size:17px;margin:14px 0 6px">Your orders</h3><div id="myo" class="mut">Loading…</div>
+<button class="so" data-so="1">Sign out</button>`;
+  $("acctDlg").showModal();
+  try {
+    const s = await getDocs(query(collection(db, "orders"), where("uid", "==", user.uid)));
+    const l = s.docs.map(d => d.data()).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    $("myo").innerHTML = l.length ? l.map(o => `<div class="ord"><strong>${nf(o.total)}</strong> <span class="badge">${esc(o.status)}</span>
+<div class="mut">${esc(o.trackingCode)} · ${day(o.createdAt)} · ${o.items.length} item${o.items.length === 1 ? "" : "s"}</div></div>`).join("")
+      : "No orders yet.";
+  } catch (e) { $("myo").textContent = "Could not load your orders."; }
+}
+
+/* ---------- Track an order ---------- */
+async function track() {
+  const code = $("tc").value.trim().toUpperCase(), out = $("tr");
+  if (!/^AT-[A-Z0-9]{8,10}$/.test(code)) { out.textContent = "Enter a code like AT-7K2M9QXA."; return; }
+  out.textContent = "Looking up your order…";
+  try {
+    const s = await getDoc(doc(db, "orders", code));
+    if (!s.exists()) { out.textContent = "No order found with that code. Check it and try again."; return; }
+    const o = s.data();
+    out.innerHTML = `<div class="p"><div><span class="badge">${esc(o.status)}</span> <strong>${nf(o.total)}</strong></div>
+<div class="mut">Placed ${day(o.createdAt)}</div>${o.items.map(i => `<div>${i.qty} × ${esc(i.name)}</div>`).join("")}</div>`;
+  } catch (e) { out.textContent = "Could not look up that order. Check your connection and try again."; }
+}
+
+/* ---------- Clicks ---------- */
+document.addEventListener("click", async e => {
+  const d = e.target.dataset, id = e.target.id;
+  if (d.c) { cat = d.c; chips(); grid(); }
+  if (d.a) { cart[d.a] = (cart[d.a] || 0) + 1; draw(); }
+  if (d.p) { cart[d.p]++; draw(); }
+  if (d.m) { if (--cart[d.m] < 1) delete cart[d.m]; draw(); }
+  if (d.cl) $(d.cl).close();
+  if (d.si) openAuth("in");
+  if (d.rv) { try { await sendEmailVerification(user); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
+  if (d.so) { await signOut(auth); $("acctDlg").close(); }
+  if (id === "acct") { user ? showAccount() : openAuth("in"); }
+  if (id === "open") drawer(true);
+  if (id === "close") drawer(false);
+  if (id === "tb") track();
+  if (id === "send") {
+    const ids = Object.keys(cart).filter(find);
+    const name = $("nm").value.trim(), phone = $("ph").value.trim(), address = $("ad").value.trim();
+    if (!ids.length) { $("msg").textContent = "Add at least one product."; return; }
+    if (!name || !phone || !address) { $("msg").textContent = "Enter your name, phone number and delivery address."; return; }
+    if (phone.length < 6) { $("msg").textContent = "Enter a valid phone number."; return; }
+    const items = ids.map(i => { const p = find(i), q = cart[i]; return { id: i, name: p.name, unit: p.unit, qty: q, price: unit(p, q) }; });
+    const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+    const code = newCode();
+    const order = { name, phone, address, items, total, status: "new", trackingCode: code, createdAt: serverTimestamp() };
+    if (user) { order.uid = user.uid; order.email = user.email; }
+    $("send").disabled = true; $("msg").textContent = "Placing your order…";
+    try {
+      await setDoc(doc(db, "orders", code), order);
+    } catch (err) { $("msg").textContent = "Order could not be saved. Check your connection and try again."; $("send").disabled = false; return; }
+    const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${name}\nPhone: ${phone}\nAddress: ${address}`;
+    $("doneCode").textContent = code;
+    $("doneWa").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(text);
+    cart = {}; draw(); drawer(false); $("send").disabled = false; $("msg").textContent = "";
+    $("doneDlg").showModal();
+  }
+});
+$("q").addEventListener("input", e => { term = e.target.value.toLowerCase(); grid(); });
+$("tc").addEventListener("keydown", e => { if (e.key === "Enter") track(); });
+paintUser();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "ÀTẸMART HUB",
+  "short_name": "ÀTẸMART",
+  "description": "Wholesale groceries and household goods in Ibadan",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbfaf6",
+  "theme_color": "#1b6b21",
+  "icons": [
+    { "src": "logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
