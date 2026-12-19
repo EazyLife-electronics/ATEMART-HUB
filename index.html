@@ -173,7 +173,7 @@ Wholesale trade · Business Name No. 10080660
 
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
-import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { WHATSAPP } from "./firebase-config.js";
 
 let P = [], cart = {}, cat = "All", term = "", user = null;
@@ -343,7 +343,7 @@ async function track() {
   if (!/^AT-[A-Z0-9]{8,10}$/.test(code)) { out.textContent = "Enter a code like AT-7K2M9QXA."; return; }
   out.textContent = "Looking up your order…";
   try {
-    const s = await getDoc(doc(db, "orders", code));
+    const s = await getDoc(doc(db, "orderTracking", code));
     if (!s.exists()) { out.textContent = "No order found with that code. Check it and try again."; return; }
     const o = s.data();
     out.innerHTML = `<div class="p"><div><span class="badge">${esc(o.status)}</span> <strong>${nf(o.total)}</strong></div>
@@ -379,7 +379,10 @@ document.addEventListener("click", async e => {
     if (user) { order.uid = user.uid; order.email = user.email; }
     $("send").disabled = true; $("msg").textContent = "Placing your order…";
     try {
-      await setDoc(doc(db, "orders", code), order);
+      const batch = writeBatch(db);
+      batch.set(doc(db, "orders", code), order);
+      batch.set(doc(db, "orderTracking", code), { trackingCode: code, status: "new", total, createdAt: serverTimestamp(), items: items.map(i => ({ name: i.name, qty: i.qty })) });
+      await batch.commit();
     } catch (err) { $("msg").textContent = "Order could not be saved. Check your connection and try again."; $("send").disabled = false; return; }
     const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${name}\nPhone: ${phone}\nAddress: ${address}`;
     $("doneCode").textContent = code;
