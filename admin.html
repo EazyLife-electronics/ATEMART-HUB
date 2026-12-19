@@ -177,15 +177,17 @@ $("uploadPhotos").onclick = async () => {
   try {
     $("uploadStatus").textContent = "Checking admin access…";
     const idToken = await current.getIdToken();
-    const authResponse = await fetch(IMAGEKIT_AUTH_URL, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + idToken }
-    });
-    const authData = await authResponse.json();
-    if (!authResponse.ok) throw new Error(authData.error || "Could not authorise uploads.");
     const uploaded = [];
     for (let i = 0; i < selectedPhotoFiles.length; i++) {
       const file = selectedPhotoFiles[i];
+      $("uploadStatus").textContent = `Authorising photo ${i + 1} of ${selectedPhotoFiles.length}…`;
+      // ImageKit upload tokens are one-time-use, so request a fresh signature for every file.
+      const authResponse = await fetch(IMAGEKIT_AUTH_URL, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + idToken }
+      });
+      const authData = await authResponse.json();
+      if (!authResponse.ok) throw new Error(authData.error || "Could not authorise uploads.");
       $("uploadStatus").textContent = `Uploading ${i + 1} of ${selectedPhotoFiles.length}…`;
       const body = new FormData();
       body.append("file", file);
@@ -214,7 +216,7 @@ function parseTiers(s) {
   if (!t.length || t.some(x => !(x.min >= 1) || !(x.price > 0))) return null;
   return t.sort((a, b) => a.min - b.min);
 }
-function reset() { editId = null; $("f").reset(); $("st").checked = true; $("ft").textContent = "Add a product"; $("fc").hidden = true; $("ferr").textContent = ""; }
+function reset() { editId = null; $("f").reset(); selectedPhotoFiles = []; showPhotoPreviews(); $("uploadStatus").textContent = ""; $("st").checked = true; $("ft").textContent = "Add a product"; $("fc").hidden = true; $("ferr").textContent = ""; }
 $("fc").onclick = reset;
 $("f").onsubmit = async e => {
   e.preventDefault();
