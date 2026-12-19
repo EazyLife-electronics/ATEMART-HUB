@@ -75,7 +75,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
-import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -174,7 +174,7 @@ async function loadOrders() {
 <div>${o.items.map(i => `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`).join("<br>")}</div></div>`;
   }).join("");
 }
-$("ol").onchange = async e => { if (e.target.dataset.s) await updateDoc(doc(db, "orders", e.target.dataset.s), { status: e.target.value }); };
+$("ol").onchange = async e => { const code = e.target.dataset.s; if (!code) return; const batch = writeBatch(db); batch.update(doc(db, "orders", code), { status: e.target.value }); batch.update(doc(db, "orderTracking", code), { status: e.target.value }); try { await batch.commit(); } catch (_) { alert("Could not update this order. Refresh and try again."); } };
 </script>
 </body>
 </html>
