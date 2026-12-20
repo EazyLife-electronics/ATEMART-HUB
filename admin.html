@@ -1006,7 +1006,8 @@ function renderOrders() {
   $("orderCount").textContent = !items.length ? (orderMode === "archive" ? "No archived orders match these filters." : "No active orders match these filters.") : `${items.length} matching ${orderMode === "archive" ? "archived" : "active"} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled`;
   const shown = items.slice(0, ordersShown), more = items.length > shown.length ? `<button type="button" class="sec" data-more="1" style="width:100%">Show ${Math.min(25, items.length - shown.length)} more (${items.length - shown.length} left)</button>` : "";
   $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !items.length ? '<p class="mut">No matching orders. Try another filter, name, phone number, tracking code or item.</p>' : shown.map(o => {
-    const when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
+    const orderCreated = orderDate(o);
+    const when = orderCreated ? orderCreated.toLocaleString("en-NG") : "";
     const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/[^\d+]/g, "");
     const wa = whatsappUrl(o.phone, whatsappText(o)), sms = smsUrl(o.phone, smsText(o));
     const opts = [[o.status, SLABEL[o.status] || o.status], ...(NEXT_STATUS[o.status] || []).map(k => [k, SLABEL[k] || k])];
