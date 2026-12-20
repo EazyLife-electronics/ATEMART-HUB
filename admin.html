@@ -814,7 +814,7 @@ $("ol").addEventListener("click", async e => {
   if(!person){alert("Choose an approved delivery staff member first.");return;}
   const order=orders.find(o=>o.id===id);if(!order||!["confirmed","dispatched"].includes(order.status)){alert("Only confirmed orders can be assigned for delivery.");return;}
   btn.disabled=true;
-  try{await updateDoc(doc(db,"orders",id),{deliveryUid:person.id,deliveryName:person.name||"",deliveryPhone:person.phone||"",deliveryStatus:"assigned",deliveryAssignedAt:serverTimestamp(),deliveryAssignedBy:current.uid});toast("Delivery assigned to "+person.name);}
+  try{await updateDoc(doc(db,"orders",id),{deliveryUid:person.id,deliveryName:person.name||"",deliveryPhone:person.phone||"",deliveryStatus:"assigned",deliveryNote:"",deliveryAssignedAt:serverTimestamp(),deliveryAssignedBy:current.uid});toast("Delivery assigned to "+person.name);}
   catch(err){alert("Could not assign delivery: "+err.message);renderOrders();}
   finally{btn.disabled=false;}
 });
