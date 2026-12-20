@@ -1,25 +1,24 @@
-// Paste your own values from Firebase Console > Project settings > Your apps > Web app
+// ÀtẹMart's independent Firebase web configuration.
+// Public Firebase client settings; never place service-account keys or private secrets here.
 const liveConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyDAmcKTGnV6lRQUD73NosyGBJ7cEIdoby0",
+  authDomain: "atemart-hub.firebaseapp.com",
+  projectId: "atemart-hub",
+  messagingSenderId: "694842133344",
+  appId: "1:694842133344:web:4fa8b90926918c35a8ac05"
 };
 
-// Optional: a second, free Firebase project just for testing on the /staging/ site.
-// Leave as null to let staging use the live project.
+// Optional: a separate Firebase project for /staging/.
+// Leave null until a second project is intentionally created.
 const stagingConfig = null;
 
-// The same file lives on every branch. Pages under /staging/ use the staging project if you set one,
-// so merging staging into main never overwrites the live settings.
+// The same file lives on every branch. Staging uses its own project only when configured.
 const onStaging = location.pathname.includes("/staging/");
 export const firebaseConfig = onStaging && stagingConfig ? stagingConfig : liveConfig;
 
-// reCAPTCHA Enterprise site key for App Check (Firebase Console > App Check > Apps).
-// App Check stays off while this starts with YOUR_.
+// App Check remains disabled until the ÀtẹMart site key is configured.
 export const RECAPTCHA_SITE_KEY = "YOUR_RECAPTCHA_ENTERPRISE_SITE_KEY";
 
-// WhatsApp number in international format, no plus sign (example: 2348012345678)
+// WhatsApp number in international format, no plus sign.
+// Replace this placeholder after confirming the business WhatsApp number.
 export const WHATSAPP = "234XXXXXXXXXX";

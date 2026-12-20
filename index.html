@@ -39,10 +39,13 @@ main{max-width:1100px;margin:auto;padding:24px 16px 40px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:18px}
 .chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--g);border-color:var(--g);color:var(--on)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
-.p{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
-.ph{height:110px;border-radius:8px;background:var(--tint);display:grid;place-items:center;font-size:42px;overflow:hidden}
-.ph img{width:100%;height:100%;object-fit:cover}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}}
+.p{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,transform .15s}
+@media(hover:hover){.p:hover{box-shadow:0 6px 18px rgba(0,0,0,.12);transform:translateY(-2px)}}
+.ph{position:relative;isolation:isolate;aspect-ratio:4/3;border-radius:8px;background:var(--tint);display:grid;place-items:center;font-size:42px;overflow:hidden}
+.ph .bk{position:absolute;left:-14px;top:-14px;width:calc(100% + 28px);height:calc(100% + 28px);object-fit:cover;filter:blur(14px) saturate(1.1);z-index:-1;pointer-events:none}
+.ph .fg{width:100%;height:100%;object-fit:contain}
 .p h3{font-size:17px}
 .mut{color:var(--mut);font-size:14px}
 .price{font-weight:700;font-size:18px}
@@ -86,8 +89,6 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 .pdp .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
 .pdp .bd{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:16px}
 @media (max-width:640px){.pdp .bd{grid-template-columns:1fr}}
-.gal .main{height:260px;border-radius:12px;background:var(--tint);display:grid;place-items:center;font-size:84px;overflow:hidden}
-.gal .main img{width:100%;height:100%;object-fit:contain}
 .thumbs{display:flex;gap:8px;margin-top:8px;overflow-x:auto}
 .thumbs button{width:56px;height:56px;border:2px solid var(--line);border-radius:8px;padding:0;background:var(--card);overflow:hidden;flex:none}
 .thumbs button[aria-current="true"]{border-color:var(--g)}
@@ -105,6 +106,49 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 .rel{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sm{display:inline-block;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 12px;font-weight:600;text-decoration:none;font-size:14px}
 @media (prefers-reduced-motion:reduce){#drawer{transition:none}}
+
+/* ---- homepage polish ---- */
+main{scroll-margin-top:70px}#shop,#track{scroll-margin-top:70px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:560px){.bar{flex-wrap:wrap}.brand{order:1}.acct{order:2;margin-left:auto}.cartbtn{order:3}.search{order:4;flex:1 0 100%}.hero .in{padding:32px 16px 30px}}
+.cta-row{display:flex;gap:10px;flex-wrap:wrap}
+.cta.ghost{background:transparent;border:2px solid rgba(255,255,255,.55);padding:10px 18px}
+.perks{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:22px 0 0;font-size:14px;color:#d6e8d3}
+.perks li::before{content:"✓ ";color:var(--y);font-weight:700}
+.count{font-size:13px;color:var(--mut);margin:-6px 0 12px}
+.tag{position:absolute;left:6px;top:6px;z-index:1;background:var(--o);color:#fff;border-radius:999px;padding:2px 9px;font:700 11px/1.5 Figtree,sans-serif}
+.tag.off{background:#3a3f3b}
+.p.oos .ph .fg,.p.oos .ph .em{opacity:.45}
+.sk .ph{animation:sh 1.2s ease-in-out infinite}.sk .l{height:14px;border-radius:6px;background:var(--tint);animation:sh 1.2s ease-in-out infinite}.sk .l.s{width:60%}
+@keyframes sh{50%{opacity:.5}}
+.cartbtn.bump{animation:bump .3s}
+@keyframes bump{40%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){.sk .ph,.sk .l,.cartbtn.bump,.p{animation:none;transition:none}.p:hover{transform:none}}
+
+/* ---- product photo viewer ---- */
+.gal .main{position:relative;height:340px;border-radius:12px;overflow:hidden;isolation:isolate;background:var(--tint);display:grid;place-items:center;font-size:84px;touch-action:pan-y;cursor:zoom-in;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media(max-width:640px){.gal .main{height:min(86vw,380px)}}
+.gal .main .bk{position:absolute;left:-24px;top:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(22px) saturate(1.15);z-index:0;pointer-events:none}
+.gal .main::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.08);z-index:1;pointer-events:none}
+.gal .main .fg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2;transform-origin:center;will-change:transform;pointer-events:none;-webkit-user-drag:none}
+.gal .main.zoomed{cursor:zoom-out}
+.gal .zoom-hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:3;padding:4px 10px;border-radius:999px;background:rgba(15,25,17,.72);color:#fff;font-size:12px;white-space:nowrap;pointer-events:none;transition:opacity .3s}
+.gal .main.seen .zoom-hint,.gal .main.zoomed .zoom-hint{opacity:0}
+
+/* ---- in-cart steppers ---- */
+.act{margin-top:auto;display:grid;gap:4px}
+.act .add{margin-top:0}
+.step{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;border:1px solid var(--g);border-radius:8px;overflow:hidden;background:var(--tint)}
+.step button{height:40px;border:0;background:transparent;color:var(--g);font-size:20px;font-weight:700}
+.step button:active{background:var(--g);color:var(--on)}
+.step .n{text-align:center;font-weight:700;font-size:17px}
+.incart{font-size:13px;text-align:center;color:var(--g);font-weight:600}
+.cbox{display:none;margin-top:12px;padding:10px 12px;border:1px solid var(--g);background:var(--tint);border-radius:10px;gap:12px;align-items:center;justify-content:space-between}
+.cbox.on{display:flex}
+.cbox .ln{font-size:14px}
+.step.wide{grid-template-columns:42px 62px 42px;flex:none;background:var(--card)}
+.step input{width:100%;min-width:0;height:40px;border:0;background:transparent;text-align:center;font:700 16px Figtree,sans-serif;color:var(--ink);padding:0;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 </style>
 </head>
 <body>
@@ -118,13 +162,15 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 <section class="hero"><div class="in">
 <h1>Wholesale, delivered across Ibadan.</h1>
 <p>Stock your shop, restaurant or home with bulk groceries and household goods. The more you buy, the lower the price per unit.</p>
-<a class="cta" href="#shop">Browse products</a>
+<div class="cta-row"><a class="cta" href="#shop">Browse products</a><a class="cta ghost" href="#track">Track an order</a></div>
+<ul class="perks"><li>Price drops as you buy more</li><li>Delivery across Ibadan</li><li>Confirm on WhatsApp</li></ul>
 </div></section>
 <div class="sweep"></div>
 
 <main id="shop">
 <div class="chips" id="chips"></div>
-<div class="grid" id="grid"><p class="empty">Loading products…</p></div>
+<div class="count" id="count" role="status"></div>
+<div class="grid" id="grid"><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div></div>
 </main>
 
 <section class="track" id="track">
@@ -173,7 +219,7 @@ Wholesale trade · Business Name No. 10080660
 
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
-import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { WHATSAPP } from "./firebase-config.js";
 
 let P = [], cart = {}, cat = "All", term = "", user = null;
@@ -212,14 +258,36 @@ function chips() {
   const cs = ["All", ...new Set(P.map(p => p.category).filter(Boolean))];
   $("chips").innerHTML = cs.map(c => `<button class="chip" aria-pressed="${c === cat}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
 }
+function actHtml(p) {
+  const q = cart[p.id] || 0, id = esc(p.id);
+  if (p.inStock === false) return '<button class="add" disabled>Out of stock</button>';
+  if (!q) return `<button class="add" data-a="${id}">Add to cart</button>`;
+  return `<div class="step"><button data-m="${id}" aria-label="${q === 1 ? "Remove" : "One less"} ${esc(p.name)}">${q === 1 ? "🗑" : "−"}</button><span class="n" aria-live="polite">${q}</span><button data-p="${id}" aria-label="One more ${esc(p.name)}">+</button></div>
+<div class="incart">${nf(unit(p, q) * q)} in cart · ${nf(unit(p, q))} each</div>`;
+}
+function syncCards() {
+  const ae = document.activeElement, host = ae && ae.closest && ae.closest(".act");
+  const keep = host ? { id: host.dataset.act, k: ae.dataset.a ? "a" : ae.dataset.p ? "p" : "m" } : null;
+  document.querySelectorAll(".act[data-act]").forEach(el => { const p = find(el.dataset.act); if (p) el.innerHTML = actHtml(p); });
+  if (keep) {
+    const h = document.querySelector(`.act[data-act="${CSS.escape(keep.id)}"]`);
+    const t = h && (h.querySelector(keep.k === "a" ? "[data-p]" : `[data-${keep.k}]`) || h.querySelector("[data-a]"));
+    if (t) t.focus();
+  }
+}
+
 function grid() {
   const l = P.filter(p => (cat === "All" || p.category === cat) && p.name.toLowerCase().includes(term));
+  $("count").textContent = `${l.length} product${l.length === 1 ? "" : "s"}${cat !== "All" || term ? " found" : ""}`;
   $("grid").innerHTML = l.length ? l.map(p => {
     const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(p.unit) + "s: " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
-    const im = imgs(p)[0], pic = im ? `<img src="${esc(im)}" alt="" loading="lazy">` : esc(p.emoji || "🛒");
-    return `<article class="p"><button class="ph plink" data-o="${esc(p.id)}" aria-label="View ${esc(p.name)}">${pic}</button><h3><button class="plink" data-o="${esc(p.id)}">${esc(p.name)}</button></h3>
-<div class="price">${nf(p.tiers[0].price)} <span class="mut">per ${esc(p.unit)}</span></div><div class="tiers">${tiers}</div>
-<button class="add" data-a="${esc(p.id)}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></article>`;
+    const im = imgs(p)[0], out = p.inStock === false;
+    const base = p.tiers[0].price, low = p.tiers[p.tiers.length - 1].price, pct = base > 0 ? Math.round((1 - low / base) * 100) : 0;
+    const pic = im ? `<img class="bk" src="${esc(im)}" alt="" aria-hidden="true" loading="lazy"><img class="fg" src="${esc(im)}" alt="" loading="lazy">` : `<span class="em">${esc(p.emoji || "🛒")}</span>`;
+    const tag = out ? '<span class="tag off">Out of stock</span>' : pct > 0 ? `<span class="tag">Save up to ${pct}%</span>` : "";
+    return `<article class="p${out ? " oos" : ""}"><button class="ph plink" data-o="${esc(p.id)}" aria-label="View ${esc(p.name)}">${pic}${tag}</button><h3><button class="plink" data-o="${esc(p.id)}">${esc(p.name)}</button></h3>
+<div class="price">${nf(base)} <span class="mut">per ${esc(p.unit)}</span></div><div class="tiers">${tiers}</div>
+<div class="act" data-act="${esc(p.id)}">${actHtml(p)}</div></article>`;
   }).join("") : '<p class="empty">No products match. Try another word or category.</p>';
 }
 
@@ -240,21 +308,132 @@ function renderPdp() {
   const rel = P.filter(x => x.id !== p.id && x.category === p.category).slice(0, 4);
   const wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hello ÀTẸMART HUB, I’m interested in " + p.name + ": " + location.href);
   $("pdpC").textContent = p.category || "";
-  $("pdpB").innerHTML = `<div class="gal"><div class="main" id="pdpMain">${im[0] ? `<img src="${esc(im[0])}" alt="${esc(p.name)}">` : esc(p.emoji || "🛒")}</div>${thumbs}</div>
+  $("pdpB").innerHTML = `<div class="gal">${im[0] ? `<div class="main" id="pdpMain" tabindex="0" role="group" aria-label="Product photo. Press Enter to zoom."><img class="bk" src="${esc(im[0])}" alt="" aria-hidden="true"><img class="fg" src="${esc(im[0])}" alt="${esc(p.name)}" draggable="false"><span class="zoom-hint" aria-hidden="true">${HINT}</span></div>` : `<div class="main" id="pdpMain">${esc(p.emoji || "🛒")}</div>`}${thumbs}</div>
 <div><h2 id="pdpT">${esc(p.name)}</h2>
 ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
 <table class="pt"><thead><tr><th>Quantity</th><th>Price per ${esc(p.unit)}</th><th>Saving</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="buy"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(p.unit)}s"><button class="cta" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></div>
+<div class="cbox" id="pdpCbox"><div><strong>In your cart</strong><div class="ln" id="pcLine"></div><div class="hint" id="pcHint"></div><button class="lk" data-cr="1">Remove</button></div><div class="step wide"><button data-cm="1" aria-label="One less">−</button><input id="pdpCq" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantity in cart"><button data-cp="1" aria-label="One more">+</button></div></div>
+<div class="hint" id="pdpLbl" style="margin-top:12px"></div>
+<div class="buy" style="margin-top:4px"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(p.unit)}s"><button class="cta" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></div>
 <div class="quote" id="pdpQuote"></div><div class="hint" id="pdpMsg" role="status"></div>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><a class="sm" href="${wa}" target="_blank" rel="noopener">Ask on WhatsApp</a><button class="sm" data-sh="1">Share</button></div>
 ${rel.length ? `<div class="mut" style="margin-top:16px">More in ${esc(p.category)}</div><div class="rel">${rel.map(r => `<button class="sm" data-o="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>` : ""}</div>`;
   $("pdpQty").addEventListener("input", updatePdp);
+  $("pdpCq").addEventListener("input", e => { const v = Math.floor(Number(e.target.value)); if (v >= 1) { cart[pdpId] = v; draw(); } });
+  $("pdpCq").addEventListener("change", e => { const v = Math.floor(Number(e.target.value)); if (v >= 1) cart[pdpId] = v; else delete cart[pdpId]; draw(); e.target.value = cart[pdpId] || 1; });
   updatePdp();
+  viewer?.destroy();
+  viewer = $("pdpMain").querySelector(".fg") ? createViewer($("pdpMain")) : null;
+}
+const HINT = matchMedia("(pointer:coarse)").matches ? "Hold and move to zoom" : "Click to zoom";
+let viewer = null;
+
+/* Zoom viewer. The pointer's position inside the photo window maps straight onto the zoomed photo,
+   so the window's left/right/top/bottom edges land exactly on the photo's edges. Wide photos pan
+   faster across the window, narrow ones slower; the pan can never leave the photo. */
+function createViewer(box) {
+  const fg = box.querySelector(".fg"), bk = box.querySelector(".bk");
+  const ease = matchMedia("(prefers-reduced-motion:reduce)").matches ? 1 : .2;
+  const offs = [];
+  let g = null, zoomed = false, held = false, timer = 0, raf = 0, sx = 0, sy = 0;
+  let cs = 1, ts = 1, cx = .5, cy = .5, tx = .5, ty = .5;
+  const clamp = v => Math.max(0, Math.min(1, v));
+
+  function measure() {                       // size of the photo as it sits in the window, and the zoom level to use
+    const W = box.clientWidth, H = box.clientHeight, nw = fg.naturalWidth || W, nh = fg.naturalHeight || H;
+    const f = Math.min(W / nw, H / nh), w = nw * f, h = nh * f;
+    g = { W, H, w, h, s: Math.min(5, Math.max(2.2, 1.25 * Math.max(W / w, H / h))) };
+  }
+  function paint() {
+    if (!g) return;
+    const rx = Math.max(0, g.w * cs - g.W), ry = Math.max(0, g.h * cs - g.H);
+    fg.style.transform = `translate3d(${(.5 - cx) * rx}px,${(.5 - cy) * ry}px,0) scale(${cs})`;
+  }
+  function tick() {
+    cs += (ts - cs) * ease; cx += (tx - cx) * ease; cy += (ty - cy) * ease;
+    if (Math.abs(ts - cs) < .002 && Math.abs(tx - cx) < .001 && Math.abs(ty - cy) < .001) { cs = ts; cx = tx; cy = ty; raf = 0; }
+    else raf = requestAnimationFrame(tick);
+    paint();
+  }
+  const run = () => { if (!raf) raf = requestAnimationFrame(tick); };
+  function pos(x, y) {                       // 8% dead zone at each edge so the edges are easy to reach
+    const r = box.getBoundingClientRect();
+    tx = clamp(((x - r.left) / r.width - .08) / .84);
+    ty = clamp(((y - r.top) / r.height - .08) / .84);
+  }
+  function zoomIn(x, y) {
+    measure(); zoomed = true; ts = g.s;
+    if (x == null) { tx = ty = .5; } else pos(x, y);
+    box.classList.add("zoomed", "seen"); run();
+  }
+  function zoomOut() { zoomed = false; ts = 1; tx = ty = .5; box.classList.remove("zoomed"); run(); }
+  const on = (ev, fn, o) => { box.addEventListener(ev, fn, o); offs.push(() => box.removeEventListener(ev, fn, o)); };
+
+  // Mouse: click to zoom, move to pan, click again or leave to zoom out
+  on("pointerdown", e => { if (e.pointerType !== "mouse" || e.button !== 0) return; zoomed ? zoomOut() : zoomIn(e.clientX, e.clientY); });
+  on("pointermove", e => { if (e.pointerType === "mouse" && zoomed) { pos(e.clientX, e.clientY); run(); } });
+  on("pointerleave", e => { if (e.pointerType === "mouse" && zoomed) zoomOut(); });
+  // Touch: hold to zoom, slide to pan, lift to zoom out. A quick swipe still scrolls the page.
+  on("touchstart", e => {
+    clearTimeout(timer);
+    if (e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    timer = setTimeout(() => { held = true; zoomIn(sx, sy); }, 140);
+  }, { passive: true });
+  on("touchmove", e => {
+    const t = e.touches[0];
+    if (!held) { if (Math.hypot(t.clientX - sx, t.clientY - sy) > 8) clearTimeout(timer); return; }
+    if (e.cancelable) e.preventDefault();
+    pos(t.clientX, t.clientY); run();
+  }, { passive: false });
+  const end = () => { clearTimeout(timer); if (held) { held = false; zoomOut(); } };
+  on("touchend", end); on("touchcancel", end);
+  // Keyboard: Enter or Space toggles, arrow keys pan
+  on("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); zoomed ? zoomOut() : zoomIn(); }
+    else if (zoomed && e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      if (e.key === "ArrowLeft") tx = clamp(tx - .12); if (e.key === "ArrowRight") tx = clamp(tx + .12);
+      if (e.key === "ArrowUp") ty = clamp(ty - .12); if (e.key === "ArrowDown") ty = clamp(ty + .12);
+      run();
+    }
+  });
+  on("blur", () => { if (zoomed) zoomOut(); });
+  on("contextmenu", e => e.preventDefault());
+
+  fg.addEventListener("load", () => { measure(); paint(); });
+  if (fg.complete) measure();
+  const ro = new ResizeObserver(() => { measure(); if (zoomed) ts = g.s; paint(); });
+  ro.observe(box);
+  const hintTimer = setTimeout(() => box.classList.add("seen"), 4000);
+
+  return {
+    setImage(src, alt) {
+      zoomOut(); cs = 1; cx = cy = .5; paint();
+      fg.alt = alt || ""; fg.src = src; bk.src = src;
+    },
+    destroy() { offs.forEach(f => f()); cancelAnimationFrame(raf); clearTimeout(timer); clearTimeout(hintTimer); ro.disconnect(); }
+  };
 }
 function updatePdp() {
-  const p = find(pdpId), q = pdpQty(), u = unit(p, q);
-  $("pdpQuote").textContent = `${q} ${p.unit}${q === 1 ? "" : "s"} × ${nf(u)} = ${nf(u * q)}`;
-  $("pdpB").querySelectorAll("tbody tr").forEach(r => r.classList.toggle("on", q >= +r.dataset.min && q <= +r.dataset.max));
+  const p = find(pdpId), q = pdpQty(), c = cart[p.id] || 0, after = c + q;
+  const plural = n => `${n} ${p.unit}${n === 1 ? "" : "s"}`;
+  const ua = unit(p, c ? after : q);
+  $("pdpQuote").textContent = c
+    ? `Adding ${plural(q)} makes ${after} in your cart: ${nf(ua * after)} (${nf(ua)} each)`
+    : `${plural(q)} × ${nf(ua)} = ${nf(ua * q)}`;
+  $("pdpLbl").textContent = c ? "How many more to add?" : "Quantity";
+  const ab = $("pdpB").querySelector("[data-pa]");
+  if (ab && p.inStock !== false) ab.textContent = c ? `Add ${q} more` : "Add to cart";
+  $("pdpCbox").classList.toggle("on", c > 0);
+  if (c) {
+    const cu = unit(p, c), nx = p.tiers.find(t => t.min > c);
+    $("pcLine").innerHTML = `${plural(c)} × ${nf(cu)} = <b>${nf(cu * c)}</b>`;
+    $("pcHint").textContent = nx ? `Add ${nx.min - c} more to pay ${nf(nx.price)} each` : p.tiers.length > 1 ? "Best price reached" : "";
+    if (document.activeElement !== $("pdpCq")) $("pdpCq").value = c;
+  }
+  const hl = c || q;
+  $("pdpB").querySelectorAll("tbody tr").forEach(r => r.classList.toggle("on", hl >= +r.dataset.min && hl <= +r.dataset.max));
 }
 function openPdp(id, push = true) {
   const p = find(id);
@@ -272,23 +451,28 @@ function route() {
   else if ($("pdpDlg").open) $("pdpDlg").close();
 }
 window.addEventListener("popstate", route);
+$("pdpDlg").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $("pdpDlg").addEventListener("close", () => {
+  viewer?.destroy(); viewer = null;
   document.title = BASE_TITLE; pdpId = null;
   if (/^#p\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 });
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-sh],[data-vc],[data-pc]");
+  const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-sh],[data-vc],[data-pc],[data-cm],[data-cp],[data-cr]");
   if (!b) return;
   const d = b.dataset, p = pdpId && find(pdpId);
   if (d.o) openPdp(d.o);
   if (d.pc) $("pdpDlg").close();
+  if (d.cm && p && cart[p.id]) { if (--cart[p.id] < 1) delete cart[p.id]; draw(); }
+  if (d.cp && p) { cart[p.id] = (cart[p.id] || 0) + 1; draw(); }
+  if (d.cr && p) { delete cart[p.id]; draw(); }
   if (d.ti && p) {
-    $("pdpMain").innerHTML = `<img src="${esc(imgs(p)[+d.ti])}" alt="${esc(p.name)}">`;
+    viewer?.setImage(imgs(p)[+d.ti], p.name);
     $("pdpB").querySelectorAll(".thumbs button").forEach(t => t.setAttribute("aria-current", t === b));
   }
   if (d.pa && p) {
     const q = pdpQty(); cart[p.id] = (cart[p.id] || 0) + q; draw();
-    $("pdpMsg").innerHTML = `Added ${q} to your cart. <button class="lk" data-vc="1">View cart</button>`;
+    $("pdpMsg").innerHTML = `Added ${q}. You now have ${cart[p.id]} in your cart. <button class="lk" data-vc="1">View cart</button>`;
   }
   if (d.vc) { $("pdpDlg").close(); drawer(true); }
   if (d.sh && p) {
@@ -308,6 +492,8 @@ function draw() {
 <div class="qty"><button data-m="${esc(id)}" aria-label="Decrease">−</button><span>${q}</span><button data-p="${esc(id)}" aria-label="Increase">+</button></div></div>`;
   }).join("") : '<p class="empty">Your cart is empty. Add products to start an order.</p>';
   $("total").textContent = nf(tot); $("n").textContent = cnt; save();
+  syncCards();
+  if (pdpId && find(pdpId) && $("pdpCq")) updatePdp();
 }
 const drawer = o => { $("drawer").classList.toggle("open", o); $("drawer").setAttribute("aria-hidden", !o); };
 
@@ -343,7 +529,7 @@ async function track() {
   if (!/^AT-[A-Z0-9]{8,10}$/.test(code)) { out.textContent = "Enter a code like AT-7K2M9QXA."; return; }
   out.textContent = "Looking up your order…";
   try {
-    const s = await getDoc(doc(db, "orders", code));
+    const s = await getDoc(doc(db, "orderTracking", code));
     if (!s.exists()) { out.textContent = "No order found with that code. Check it and try again."; return; }
     const o = s.data();
     out.innerHTML = `<div class="p"><div><span class="badge">${esc(o.status)}</span> <strong>${nf(o.total)}</strong></div>
@@ -355,7 +541,10 @@ async function track() {
 document.addEventListener("click", async e => {
   const d = e.target.dataset, id = e.target.id;
   if (d.c) { cat = d.c; chips(); grid(); }
-  if (d.a) { cart[d.a] = (cart[d.a] || 0) + 1; draw(); }
+  if (d.a) {
+    cart[d.a] = (cart[d.a] || 0) + 1; draw();
+    const ob = $("open"); ob.classList.remove("bump"); void ob.offsetWidth; ob.classList.add("bump");
+  }
   if (d.p) { cart[d.p]++; draw(); }
   if (d.m) { if (--cart[d.m] < 1) delete cart[d.m]; draw(); }
   if (d.cl) $(d.cl).close();
@@ -379,7 +568,10 @@ document.addEventListener("click", async e => {
     if (user) { order.uid = user.uid; order.email = user.email; }
     $("send").disabled = true; $("msg").textContent = "Placing your order…";
     try {
-      await setDoc(doc(db, "orders", code), order);
+      const batch = writeBatch(db);
+      batch.set(doc(db, "orders", code), order);
+      batch.set(doc(db, "orderTracking", code), { trackingCode: code, status: "new", total, createdAt: serverTimestamp(), items: items.map(i => ({ name: i.name, qty: i.qty })) });
+      await batch.commit();
     } catch (err) { $("msg").textContent = "Order could not be saved. Check your connection and try again."; $("send").disabled = false; return; }
     const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${name}\nPhone: ${phone}\nAddress: ${address}`;
     $("doneCode").textContent = code;

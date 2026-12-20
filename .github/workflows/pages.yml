@@ -1,7 +1,6 @@
 name: Deploy site
 
-# main    -> live site at the root
-# staging -> preview copy at /staging/
+# main is the live site; staging is the review site under /staging/.
 on:
   push:
     branches: [main, staging]
