@@ -176,6 +176,7 @@ import { buildProductIndex, searchProducts, buildOrderIndex, searchOrders, produ
 import { initInventory, updateOrderStatusWithInventory } from "./admin-inventory.mjs?v=20261220a";
 import { initPurchases } from "./admin-purchases.mjs?v=20261220a";
 import { initReports } from "./admin-reports.mjs?v=20261220a";
+import "./admin-payments.mjs?v=20261220a";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
@@ -797,7 +798,7 @@ function renderOrders() {
     const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/[^\d+]/g, "");
     const wa = "https://wa.me/" + intl(o.phone) + "?text=" + encodeURIComponent("Hello " + o.name + ", this is ÀTẸMART HUB about your order " + code + ".");
     const opts = SLABEL[o.status] ? STATUSES : [...STATUSES, [o.status, o.status]];
-    return `<div class="card"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
+    return `<div class="card" data-order-card="${esc(o.id)}"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
 <div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.clientId ? phoneShow(o.phone) : o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : (o.createdByUid ? " · staff sale" : " · guest")}${o.clientShopName ? " · Shop: " + esc(o.clientShopName) : ""}${o.salesmanName ? " · Sold by: " + esc(o.salesmanName) : ""}</div>
 <div>${(o.items || []).map(i => (i.breakdown ? `${esc(i.name)}: ${esc(i.breakdown)} = ${nf(i.lineTotal)}` : `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`)).join("<br>")}</div>
