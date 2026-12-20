@@ -340,7 +340,7 @@ const avgUnit = (p, q) => r2(lineTotal(p, q) / q);
 const partsText = (p, q) => parts(p, q).map(x => `${x.qty} × ${nf(x.price)}`).join(" + ");
 const who = u => u.displayName || u.email.split("@")[0];
 const day = ts => ts ? ts.toDate().toLocaleDateString("en-NG") : "Just now";
-const STATUS = { new: "Received", confirmed: "Confirmed", dispatched: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
+const STATUS = { new: "Received", confirmed: "Confirmed", dispatched: "Out for delivery", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
 const st = x => STATUS[x] || x;
 // "bag" -> "bags", "box" -> "boxes", "kg" stays "kg"
 const pl = u => {
