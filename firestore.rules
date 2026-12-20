@@ -76,6 +76,10 @@ service cloud.firestore {
 
     // Public checkout can read only the deliberately public bank account details.
     // Never store private credentials or API secrets in this document.
+    match /adminSettings/{settingId} {
+      allow read, write: if isAdmin() && settingId == "paymentAccounts";
+    }
+
     match /publicSettings/{settingId} {
       allow get, list: if settingId == "paymentAccounts";
       allow create, update: if isAdmin() && settingId == "paymentAccounts"
