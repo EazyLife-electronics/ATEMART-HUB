@@ -189,6 +189,23 @@ footer{padding-bottom:96px}
 .row.off{opacity:.5}
 .row .qty{grid-column:2 / 4}
 .qty .lk{width:auto;height:auto;border:0;background:none;margin-left:8px}
+
+/* ---- v2 fixes: contrast, touch targets, drawer, qty inputs ---- */
+:root{--ob:#c2410c;--err:#c2410c}
+@media (prefers-color-scheme:dark){:root{--err:#ff9b6b}}
+.cta{background:var(--ob)}.now{background:var(--ob);border-color:var(--ob)}.tag{background:var(--ob)}
+.tiers b{color:var(--err)}#msg,#qoMsg{color:var(--err)}
+.x{min-width:44px;min-height:44px}
+.qty button{width:40px;height:40px}
+.qty input.cq{width:64px;height:40px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:700 16px Figtree,sans-serif;padding:0;-moz-appearance:textfield}
+.qty input.cq::-webkit-outer-spin-button,.qty input.cq::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.qty{flex-wrap:wrap}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8}
+#drawer{height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+#items{flex:none;overflow:visible;min-height:120px}
+.dh{position:sticky;top:0;background:var(--bg);z-index:2}
+.df{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+.retry{margin-left:6px}
 </style>
 </head>
 <body>
@@ -218,24 +235,27 @@ footer{padding-bottom:96px}
 <h2>Track an order</h2>
 <div class="trow"><input id="tc" placeholder="Tracking code, e.g. AT-7K2M9QXA" aria-label="Tracking code" autocomplete="off"><button id="tb">Track</button></div>
 <div id="tr" role="status"></div>
+<div id="recentCodes" class="hint" style="margin-top:12px;max-width:480px"></div>
 </section>
 
 <footer><div>
 <strong>ÀTẸMART HUB</strong><br>
 21, Popoyemoja, Molete, Ibadan, Oyo State, Nigeria<br>
-Wholesale trade · Business Name No. 10080660
+Wholesale trade · Business Name No. 10080660<br>
+Delivery across Ibadan. Delivery fee and payment are confirmed with you on WhatsApp.<span id="ftWa"></span>
 </div></footer>
 
 <a class="wab" id="wab" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp" title="Chat with us on WhatsApp" hidden>
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg>
 </a>
 
-<aside id="drawer" aria-label="Your cart" aria-hidden="true">
+<div id="scrim" hidden></div>
+<aside id="drawer" aria-label="Your cart" aria-hidden="true" inert>
 <div class="dh"><h2>Your cart</h2><button class="x" id="close" aria-label="Close cart">×</button></div>
 <div id="items"></div>
 <div class="df">
 <div class="tot"><span>Selected total</span><span id="total">₦0</span></div>
-<div class="hint">Tick the items you want to order now. Unticked items stay in your cart for later. Cart prices follow today’s price list, so totals can change.</div>
+<div class="hint">Tick the items you want to order now. Unticked items stay in your cart for later. Cart prices follow today’s price list, so totals can change. Delivery fee is confirmed on WhatsApp after you order.</div>
 <div class="hint" id="gh"></div>
 <input id="nm" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="ph" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
@@ -262,7 +282,7 @@ Wholesale trade · Business Name No. 10080660
 <strong id="qoName"></strong>
 <div class="qoq"><input id="qoQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity"><span class="mut" id="qoLine"></span></div>
 <div class="tot"><span>Total</span><span id="qoTot">₦0</span></div>
-<div class="hint" style="margin-top:6px">This is a separate order. Your cart is not changed.</div>
+<div class="hint" style="margin-top:6px">This is a separate order. Your cart is not changed. Delivery fee is confirmed on WhatsApp.</div>
 <div class="df" style="padding:12px 0 0;border:0">
 <input id="qn" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="qp" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
@@ -279,6 +299,7 @@ Wholesale trade · Business Name No. 10080660
 <div class="code" id="doneCode"></div>
 <p class="mut" id="doneNote"></p>
 <p class="mut">Send the order to us on WhatsApp so we can confirm stock, delivery fee and payment.</p>
+<button class="cta alt" id="doneCopy" style="width:100%;margin-bottom:8px">Copy tracking code</button>
 <a class="cta" id="doneWa" target="_blank" rel="noopener" style="display:block">Send on WhatsApp</a>
 </dialog>
 
@@ -298,6 +319,16 @@ const find = id => P.find(p => p.id === id);
 const unit = (p, q) => { let u = p.tiers[0].price; p.tiers.forEach(t => { if (q >= t.min) u = t.price; }); return u; };
 const who = u => u.displayName || u.email.split("@")[0];
 const day = ts => ts ? ts.toDate().toLocaleDateString("en-NG") : "Just now";
+const STATUS = { new: "Received", confirmed: "Confirmed", dispatched: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
+const st = x => STATUS[x] || x;
+// "bag" -> "bags", "box" -> "boxes", "kg" stays "kg"
+const pl = u => {
+  u = String(u || "").trim();
+  if (!u || /^(kg|g|l|ml|cl|pcs?|ltr|oz|lb)$/i.test(u)) return u;
+  if (/(s|x|z|ch|sh)$/i.test(u)) return u + "es";
+  if (/[^aeiou]y$/i.test(u)) return u.slice(0, -1) + "ies";
+  return u + "s";
+};
 
 // Tracking code: AT- plus 10 characters from a 32-letter set, using the browser's secure random generator
 function newCode() {
@@ -315,7 +346,7 @@ const waLink = text => "https://wa.me/" + WHATSAPP + "?text=" + encodeURICompone
 
 /* ---------- WhatsApp bubble ---------- */
 const enquiry = "Hello ÀTẸMART HUB, I have a question about your products.";
-if (!/X/.test(WHATSAPP)) { $("wab").href = waLink(enquiry); $("wab").hidden = false; $("cartWa").href = waLink(enquiry); }
+if (!/X/.test(WHATSAPP)) { $("wab").href = waLink(enquiry); $("wab").hidden = false; $("cartWa").href = waLink(enquiry); $("ftWa").innerHTML = ' <a href="' + waLink(enquiry) + '" style="color:#fff" target="_blank" rel="noopener">Chat with us on WhatsApp</a>'; }
 else { $("cartWa").hidden = true; }
 
 /* ---------- Saved contact details (this device, and the account when signed in) ---------- */
@@ -353,7 +384,7 @@ async function load() {
     P.forEach(p => p.tiers.sort((a, b) => a.min - b.min));
     Object.keys(cart).forEach(id => { if (!find(id)) delete cart[id]; });
   } catch (e) {
-    $("grid").innerHTML = '<p class="empty">We could not load products. Check your connection and refresh.</p>';
+    $("grid").innerHTML = '<p class="empty">We could not load products. Check your connection. <button class="lk retry" data-retry="1">Try again</button></p>';
     return;
   }
   idx = buildProductIndex(P);
@@ -367,12 +398,12 @@ function actHtml(p) {
   const q = cart[p.id] || 0, id = esc(p.id);
   if (p.inStock === false) return '<button class="add" disabled>Out of stock</button>';
   if (!q) return `<button class="add" data-a="${id}">Add to cart</button><button class="now" data-qo="${id}">Order now</button>`;
-  return `<div class="step"><button data-m="${id}" aria-label="${q === 1 ? "Remove" : "One less"} ${esc(p.name)}">${q === 1 ? "🗑" : "−"}</button><span class="n" aria-live="polite">${q}</span><button data-p="${id}" aria-label="One more ${esc(p.name)}">+</button></div>
+  return `<div class="step"><button data-m="${id}" aria-label="${q === 1 ? "Remove" : "One less"} ${esc(p.name)}">${q === 1 ? "🗑" : "−"}</button><input type="number" min="1" step="1" inputmode="numeric" value="${q}" data-qi="${id}" aria-label="Quantity of ${esc(p.name)} in cart"><button data-p="${id}" aria-label="One more ${esc(p.name)}">+</button></div>
 <div class="incart">${nf(unit(p, q) * q)} in cart · ${nf(unit(p, q))} each</div><button class="now" data-qo="${id}">Order now</button>`;
 }
 function syncCards() {
   const ae = document.activeElement, host = ae && ae.closest && ae.closest(".act");
-  const keep = host ? { id: host.dataset.act, k: ae.dataset.a ? "a" : ae.dataset.p ? "p" : "m" } : null;
+  const keep = host ? { id: host.dataset.act, k: ae.dataset.a ? "a" : ae.dataset.p ? "p" : ae.dataset.qi ? "qi" : "m" } : null;
   document.querySelectorAll(".act[data-act]").forEach(el => { const p = find(el.dataset.act); if (p) el.innerHTML = actHtml(p); });
   if (keep) {
     const h = document.querySelector(`.act[data-act="${CSS.escape(keep.id)}"]`);
@@ -438,7 +469,7 @@ function grid() {
   $("count").textContent = !P.length ? "" : t ? `${l.length} result${l.length === 1 ? "" : "s"} for “${t}”` : `${l.length} product${l.length === 1 ? "" : "s"}${cat !== "All" ? " in " + cat : ""}`;
   $("sinfo").innerHTML = idx ? sinfoHtml(r) : "";
   $("grid").innerHTML = l.length ? l.map(p => {
-    const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(p.unit) + "s: " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
+    const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(pl(p.unit)) + ": " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
     const im = imgs(p)[0], out = p.inStock === false;
     const base = p.tiers[0].price, low = p.tiers[p.tiers.length - 1].price, pct = base > 0 ? Math.round((1 - low / base) * 100) : 0;
     const pic = im ? `<img class="bk" src="${esc(im)}" alt="" aria-hidden="true" loading="lazy"><img class="fg" src="${esc(im)}" alt="" loading="lazy">` : `<span class="em">${esc(p.emoji || "🛒")}</span>`;
@@ -495,7 +526,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-sq]"
 /* ---------- Product page ---------- */
 const BASE_TITLE = document.title;
 const imgs = p => (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : []));
-let pdpId = null;
+let pdpId = null, pdpPushes = 0;
 const pdpQty = () => Math.max(1, Math.floor(Number($("pdpQty").value)) || 1);
 
 function renderPdp() {
@@ -504,7 +535,7 @@ function renderPdp() {
   const rows = p.tiers.map((t, i) => {
     const nx = p.tiers[i + 1];
     const off = t.price < p.tiers[0].price ? Math.round((1 - t.price / p.tiers[0].price) * 100) + "% off" : "Standard price";
-    return `<tr data-min="${t.min}" data-max="${nx ? nx.min - 1 : 1e9}"><td>${t.min}${nx ? "–" + (nx.min - 1) : "+"} ${esc(p.unit)}s</td><td>${nf(t.price)}</td><td>${off}</td></tr>`;
+    return `<tr data-min="${t.min}" data-max="${nx ? nx.min - 1 : 1e9}"><td>${t.min}${nx ? "–" + (nx.min - 1) : "+"} ${esc(pl(p.unit))}</td><td>${nf(t.price)}</td><td>${off}</td></tr>`;
   }).join("");
   const rel = P.filter(x => x.id !== p.id && x.category === p.category).slice(0, 4);
   const wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hello ÀTẸMART HUB, I’m interested in " + p.name + ": " + location.href);
@@ -515,7 +546,7 @@ ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
 <table class="pt"><thead><tr><th>Quantity</th><th>Price per ${esc(p.unit)}</th><th>Saving</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="cbox" id="pdpCbox"><div><strong>In your cart</strong><div class="ln" id="pcLine"></div><div class="hint" id="pcHint"></div><button class="lk" data-cr="1">Remove</button></div><div class="step wide"><button data-cm="1" aria-label="One less">−</button><input id="pdpCq" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantity in cart"><button data-cp="1" aria-label="One more">+</button></div></div>
 <div class="hint" id="pdpLbl" style="margin-top:12px"></div>
-<div class="buy" style="margin-top:4px"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(p.unit)}s"><button class="cta alt" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button><button class="cta" data-pq="1" ${p.inStock === false ? "disabled" : ""}>Order now</button></div>
+<div class="buy" style="margin-top:4px"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(pl(p.unit))}"><button class="cta alt" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button><button class="cta" data-pq="1" ${p.inStock === false ? "disabled" : ""}>Order now</button></div>
 <div class="quote" id="pdpQuote"></div><div class="hint" id="pdpMsg" role="status"></div>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><a class="sm" href="${wa}" target="_blank" rel="noopener">Ask on WhatsApp</a><button class="sm" data-sh="1">Share</button></div>
 ${rel.length ? `<div class="mut" style="margin-top:16px">More in ${esc(p.category)}</div><div class="rel">${rel.map(r => `<button class="sm" data-o="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>` : ""}</div>`;
@@ -579,7 +610,7 @@ function createViewer(box) {
     clearTimeout(timer);
     if (e.touches.length !== 1) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-    timer = setTimeout(() => { held = true; zoomIn(sx, sy); }, 140);
+    timer = setTimeout(() => { held = true; zoomIn(sx, sy); }, 350);
   }, { passive: true });
   on("touchmove", e => {
     const t = e.touches[0];
@@ -618,7 +649,7 @@ function createViewer(box) {
 }
 function updatePdp() {
   const p = find(pdpId), q = pdpQty(), c = cart[p.id] || 0, after = c + q;
-  const plural = n => `${n} ${p.unit}${n === 1 ? "" : "s"}`;
+  const plural = n => `${n} ${n === 1 ? p.unit : pl(p.unit)}`;
   const ua = unit(p, c ? after : q);
   $("pdpQuote").textContent = c
     ? `Adding ${plural(q)} makes ${after} in your cart: ${nf(ua * after)} (${nf(ua)} each)`
@@ -640,7 +671,7 @@ function openPdp(id, push = true) {
   const p = find(id);
   if (!p) return;
   pdpId = id;
-  if (push && location.hash !== "#p/" + id) history.pushState(null, "", "#p/" + id);
+  if (push && location.hash !== "#p/" + id) { history.pushState(null, "", "#p/" + id); pdpPushes++; }
   document.title = p.name + " – ÀTẸMART HUB";
   renderPdp();
   if (!$("pdpDlg").open) $("pdpDlg").showModal();
@@ -651,12 +682,16 @@ function route() {
   if (m && find(m[1])) openPdp(m[1], false);
   else if ($("pdpDlg").open) $("pdpDlg").close();
 }
-window.addEventListener("popstate", route);
+window.addEventListener("popstate", () => { if (pdpPushes > 0) pdpPushes--; route(); });
 $("pdpDlg").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $("pdpDlg").addEventListener("close", () => {
   viewer?.destroy(); viewer = null;
   document.title = BASE_TITLE; pdpId = null;
-  if (/^#p\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  if (/^#p\//.test(location.hash)) {
+    if (pdpPushes > 0) { const n = pdpPushes; pdpPushes = 0; history.go(-n); }   // undo the history entries we added, so Back is not a dead press
+    else history.replaceState(null, "", location.pathname + location.search);
+  }
+  pdpPushes = 0;
 });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-pq],[data-qo],[data-sh],[data-vc],[data-pc],[data-cm],[data-cp],[data-cr]");
@@ -701,7 +736,7 @@ function draw() {
     const p = find(id), q = cart[id], u = unit(p, q), oos = p.inStock === false, on = sel.includes(id);
     return `<div class="row ${on ? "" : "off"}"><label class="ck"><input type="checkbox" data-k="${esc(id)}" ${on ? "checked" : ""} ${oos ? "disabled" : ""} aria-label="Include ${esc(p.name)} in this order"></label>
 <div><strong>${esc(p.name)}</strong><div class="mut">${nf(u)} per ${esc(p.unit)}${oos ? " · Out of stock" : on ? "" : " · Saved for later"}</div></div><strong>${nf(u * q)}</strong>
-<div class="qty"><button data-m="${esc(id)}" aria-label="Decrease">−</button><span>${q}</span><button data-p="${esc(id)}" aria-label="Increase">+</button><button class="lk" data-rm="${esc(id)}">Remove</button></div></div>`;
+<div class="qty"><button data-m="${esc(id)}" aria-label="Decrease">−</button><input class="cq" type="number" min="1" step="1" inputmode="numeric" value="${q}" data-qi="${esc(id)}" aria-label="Quantity of ${esc(p.name)}"><button data-p="${esc(id)}" aria-label="Increase">+</button><button class="lk" data-rm="${esc(id)}">Remove</button></div></div>`;
   }).join("") : '<p class="empty">Your cart is empty. Add products to start an order.</p>';
   $("total").textContent = nf(tot); $("n").textContent = cnt;
   $("send").textContent = sel.length ? `Place order for ${sel.length} item${sel.length === 1 ? "" : "s"}` : "Tick items to order";
@@ -710,7 +745,14 @@ function draw() {
   syncCards();
   if (pdpId && find(pdpId) && $("pdpCq")) updatePdp();
 }
-const drawer = o => { $("drawer").classList.toggle("open", o); $("drawer").setAttribute("aria-hidden", !o); };
+let drawerFocus = null;
+const drawer = o => {
+  const d = $("drawer");
+  d.classList.toggle("open", o); d.setAttribute("aria-hidden", String(!o)); d.inert = !o;
+  $("scrim").hidden = !o; document.body.style.overflow = o ? "hidden" : "";
+  if (o) { drawerFocus = document.activeElement; $("close").focus(); }
+  else if (drawerFocus && drawerFocus.focus) { drawerFocus.focus(); drawerFocus = null; }
+};
 
 /* ---------- Placing orders (cart and Order now share this) ---------- */
 async function placeOrder(lines, c, ui, note) {
@@ -719,7 +761,7 @@ async function placeOrder(lines, c, ui, note) {
   });
   if (!items.length) { ui.msg.textContent = "Nothing selected to order."; return false; }
   if (!c.name || !c.phone || !c.address) { ui.msg.textContent = "Enter your name, phone number and delivery address."; return false; }
-  if (c.phone.length < 6) { ui.msg.textContent = "Enter a valid phone number."; return false; }
+  const pd = c.phone.replace(/\D/g, ""); if (pd.length < 10 || pd.length > 13) { ui.msg.textContent = "Enter a valid phone number, e.g. 0803 123 4567."; return false; }
   const total = items.reduce((t, i) => t + i.price * i.qty, 0), code = newCode();
   const order = { name: c.name, phone: c.phone, address: c.address, items, total, status: "new", trackingCode: code, createdAt: serverTimestamp() };
   if (user) { order.uid = user.uid; order.email = user.email; }
@@ -731,7 +773,7 @@ async function placeOrder(lines, c, ui, note) {
     await batch.commit();
   } catch (err) { ui.msg.textContent = "Order could not be saved. Check your connection and try again."; ui.btn.disabled = false; return false; }
   ui.msg.textContent = ""; ui.btn.disabled = false;
-  remember(c);
+  remember(c); addCode(code, total); $("doneCopy").textContent = "Copy tracking code";
   const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${c.name}\nPhone: ${c.phone}\nAddress: ${c.address}`;
   $("doneCode").textContent = code; $("doneNote").textContent = note;
   $("doneWa").href = waLink(text); $("doneWa").hidden = /X/.test(WHATSAPP);
@@ -754,7 +796,7 @@ const qoQty = () => Math.max(1, Math.floor(Number($("qoQty").value)) || 1);
 function paintQo() {
   const p = find(qoId), q = qoQty(), u = unit(p, q);
   $("qoName").textContent = p.name;
-  $("qoLine").textContent = `${q} ${p.unit}${q === 1 ? "" : "s"} × ${nf(u)}`;
+  $("qoLine").textContent = `${q} ${q === 1 ? p.unit : pl(p.unit)} × ${nf(u)}`;
   $("qoTot").textContent = nf(u * q);
 }
 function openQo(id, qty) {
@@ -812,10 +854,18 @@ ${isAdmin ? '<p><a class="cta" href="admin.html">Open admin</a></p>' : ""}
   try {
     const s = await getDocs(query(collection(db, "orders"), where("uid", "==", user.uid)));
     const l = s.docs.map(d => d.data()).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-    $("myo").innerHTML = l.length ? l.map(o => `<div class="ord"><strong>${nf(o.total)}</strong> <span class="badge">${esc(o.status)}</span>
+    $("myo").innerHTML = l.length ? l.map(o => `<div class="ord"><strong>${nf(o.total)}</strong> <span class="badge">${esc(st(o.status))}</span>
 <div class="mut">${esc(o.trackingCode)} · ${day(o.createdAt)} · ${o.items.length} item${o.items.length === 1 ? "" : "s"}</div></div>`).join("")
       : "No orders yet.";
   } catch (e) { $("myo").textContent = "Could not load your orders."; }
+}
+
+/* ---------- Recent order codes on this device ---------- */
+const getCodes = () => store.get("atemart-orders", []);
+function addCode(code, total) { store.set("atemart-orders", [{ code, total, at: Date.now() }, ...getCodes().filter(o => o.code !== code)].slice(0, 5)); renderCodes(); }
+function renderCodes() {
+  const l = getCodes();
+  $("recentCodes").innerHTML = l.length ? "Your recent orders on this device: " + l.map(o => `<button class="lk" data-tc="${esc(o.code)}">${esc(o.code)}</button>`).join(" · ") : "";
 }
 
 /* ---------- Track an order ---------- */
@@ -827,7 +877,7 @@ async function track() {
     const s = await getDoc(doc(db, "orderTracking", code));
     if (!s.exists()) { out.textContent = "No order found with that code. Check it and try again."; return; }
     const o = s.data();
-    out.innerHTML = `<div class="p"><div><span class="badge">${esc(o.status)}</span> <strong>${nf(o.total)}</strong></div>
+    out.innerHTML = `<div class="p"><div><span class="badge">${esc(st(o.status))}</span> <strong>${nf(o.total)}</strong></div>
 <div class="mut">Placed ${day(o.createdAt)}</div>${o.items.map(i => `<div>${i.qty} × ${esc(i.name)}</div>`).join("")}</div>`;
   } catch (e) { out.textContent = "Could not look up that order. Check your connection and try again."; }
 }
@@ -847,6 +897,13 @@ document.addEventListener("click", async e => {
   if (d.k) { if (e.target.checked) unsel.delete(d.k); else unsel.add(d.k); saveSel(); draw(); }
   if (d.ka) { if (e.target.checked) unsel.clear(); else Object.keys(cart).forEach(i => unsel.add(i)); saveSel(); draw(); }
   if (d.fg) forget();
+  if (d.retry) load();
+  if (d.tc) { $("tc").value = d.tc; track(); $("tr").scrollIntoView({ block: "nearest" }); }
+  if (id === "scrim") drawer(false);
+  if (id === "doneCopy") {
+    const ok = () => { e.target.textContent = "Copied ✓"; }, no = () => { e.target.textContent = "Press and hold the code to copy"; };
+    if (navigator.clipboard) navigator.clipboard.writeText($("doneCode").textContent).then(ok, no); else no();
+  }
   if (d.cl) $(d.cl).close();
   if (d.si) openAuth("in");
   if (d.rv) { try { await sendEmailVerification(user); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
@@ -859,8 +916,22 @@ document.addEventListener("click", async e => {
   if (id === "qoGo") sendQo();
 });
 $("tc").addEventListener("keydown", e => { if (e.key === "Enter") track(); });
+// Typed quantities (cards and cart). Applied when the person finishes typing, so the keyboard is not interrupted.
+document.addEventListener("change", e => {
+  const t = e.target, id = t.dataset && t.dataset.qi;
+  if (!id || !find(id)) return;
+  const v = Math.floor(Number(t.value));
+  t.blur();
+  if (v >= 1) cart[id] = Math.min(v, 99999); else delete cart[id];
+  draw();
+});
+document.addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.qi) e.target.select(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("drawer").classList.contains("open") && !document.querySelector("dialog[open]")) drawer(false);
+});
 paintUser();
 fillContact();
+renderCodes();
 load();
 </script>
 </body>
