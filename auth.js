@@ -78,6 +78,11 @@ function build() {
 <p class="small" id="a_fg"><button type="button" class="lk" id="a_fp">Forgot password?</button></p>
 <p class="small" id="a_sw"></p>`;
   document.body.append(dlg);
+  // Google refuses to sign people in from inside an Android WebView, so the app offers email + password only.
+  if (/AtemartAndroid/.test(navigator.userAgent)) {
+    q("a_g").hidden = true;
+    dlg.querySelector(".or").textContent = "Sign in with your email and password";
+  }
 
   q("a_x").onclick = () => dlg.close();
   q("a_g").onclick = google;

@@ -28,6 +28,9 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 .sw{flex:1;min-width:60px;position:relative}
 .search{width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
 .cartbtn{background:var(--g);color:var(--on);border:0;border-radius:10px;padding:10px 14px;font-weight:700;white-space:nowrap}
+a.acct{text-decoration:none;display:inline-block;color:var(--g);border-color:var(--g)}
+#adminBtn:not([hidden])+.acct{margin-left:0}
+#adminBtn{order:2;margin-left:auto}
 .acct{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 12px;font-weight:600;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 .hero{background:var(--g2);color:#fff;position:relative;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:0 0 0 auto;width:46%;opacity:.35;background:linear-gradient(135deg,transparent 25%,#2e8c35 25% 50%,transparent 50% 75%,#2e8c35 75%) 0 0/48px 48px}
@@ -111,7 +114,7 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 /* ---- homepage polish ---- */
 main{scroll-margin-top:70px}#shop,#track{scroll-margin-top:70px}
 body:has(dialog[open]){overflow:hidden}
-@media(max-width:560px){.bar{flex-wrap:wrap}.brand{order:1}.acct{order:2;margin-left:auto}.cartbtn{order:3}.sw{order:4;flex:1 0 100%}.hero .in{padding:32px 16px 30px}}
+@media(max-width:560px){.bar{flex-wrap:wrap}.brand{order:1}.acct{order:2;margin-left:auto}.acct#adminBtn{margin-left:auto}.cartbtn{order:3}.sw{order:4;flex:1 0 100%}.hero .in{padding:32px 16px 30px}}
 .cta-row{display:flex;gap:10px;flex-wrap:wrap}
 .cta.ghost{background:transparent;border:2px solid rgba(255,255,255,.55);padding:10px 18px}
 .perks{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:22px 0 0;font-size:14px;color:#d6e8d3}
@@ -171,7 +174,7 @@ body:has(dialog[open]){overflow:hidden}
 <header><div class="bar">
 <a class="brand" href="./"><img src="logo.svg" alt="" width="32" height="32"><span>ÀTẸ<b>Mart</b></span></a>
 <div class="sw"><input id="q" class="search" type="search" placeholder="Search rice, indomie, soft drinks…" aria-label="Search products" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list"><ul id="sug" role="listbox" aria-label="Search suggestions" hidden></ul></div>
-<button class="acct" id="acct">Sign in</button>
+<a class="acct" id="adminBtn" href="admin.html" hidden>Admin</a><button class="acct" id="acct">Sign in</button>
 <button class="cartbtn" id="open">Cart (<span id="n">0</span>)</button>
 </div></header>
 
@@ -235,7 +238,7 @@ Wholesale trade · Business Name No. 10080660
 </dialog>
 
 <script type="module">
-import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
+import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
 import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold, buildProductIndex, searchProducts, suggestProducts } from "./search.js?v=20261220s";
 import { WHATSAPP } from "./firebase-config.js";
@@ -620,12 +623,26 @@ function paintUser() {
     : 'Ordering as a guest. <button class="lk" data-si="1">Sign in</button> to keep track of your orders (optional).';
   if (user && !$("nm").value) $("nm").value = user.displayName || "";
 }
-onAuthStateChanged(auth, u => { user = u; paintUser(); });
+// The Admin button only shows for a signed-in, verified account that the owner approved in Firestore (adminAccess/{uid}).
+// This only decides what is visible. The real protection is the Firestore rules and the admin page's own check.
+let isAdmin = false;
+async function checkAdmin(u) {
+  isAdmin = false;
+  try {
+    if (u && u.emailVerified) {
+      const s = await getDoc(doc(db, "adminAccess", u.uid)), a = s.exists() ? s.data() : null;
+      isAdmin = !!a && a.role === "admin" && a.status === "approved";
+    }
+  } catch (_) { isAdmin = false; }
+  if (user === u || !u) $("adminBtn").hidden = !isAdmin;
+}
+onAuthStateChanged(auth, u => { user = u; $("adminBtn").hidden = true; paintUser(); checkAdmin(u); });
 document.addEventListener("auth-profile", paintUser);
 
 async function showAccount() {
   $("acctBody").innerHTML = `<p><strong>${esc(who(user))}</strong><br><span class="mut">${esc(user.email)}</span></p>
 ${user.emailVerified ? "" : '<p class="hint">Your email isn’t verified yet. Check your inbox for our link. <button class="lk" data-rv="1">Resend link</button></p>'}
+${isAdmin ? '<p><a class="cta" href="admin.html">Open admin</a></p>' : ""}
 <h3 style="font-size:17px;margin:14px 0 6px">Your orders</h3><div id="myo" class="mut">Loading…</div>
 <button class="so" data-so="1">Sign out</button>`;
   $("acctDlg").showModal();

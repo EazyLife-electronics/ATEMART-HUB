@@ -16,7 +16,7 @@ h1{color:#064b29}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f
 const status=document.getElementById("status"), details=document.getElementById("details");
 try {
   const [authModule, firestoreModule]=await Promise.all([
-    import("./auth.js?v=20261220b"),
+    import("./auth.js?v=20261220c"),
     import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
   ]);
   const required=["auth","db","openAuth","onAuthStateChanged","signOut","sendEmailVerification"];

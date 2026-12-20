@@ -26,6 +26,7 @@ button.del{background:none;color:var(--o);border-color:var(--o)}
 .tabs{display:flex;gap:8px;margin-top:14px}
 .err{color:var(--o);font-size:14px;min-height:1em}
 code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;word-break:break-all;user-select:all}
+.shoplink{color:var(--g);font-weight:600;text-decoration:none;padding:9px 6px}
 .kwb{padding:3px 10px;font-size:13px;margin:2px;border-radius:999px}
 .mq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
 .mq select{width:auto;max-width:100%;margin:0;flex:1;min-width:140px}
@@ -34,7 +35,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </head>
 <body>
 <div class="w">
-<div class="top"><h1>ÀTẸMART HUB admin</h1><button class="sec" id="out" hidden>Sign out</button></div>
+<div class="top"><h1>ÀTẸMART HUB admin</h1><div style="display:flex;gap:8px;align-items:center"><a class="shoplink" href="./">← Shop</a><button class="sec" id="out" hidden>Sign out</button></div></div>
 
 <div id="adminBootError" class="card err" role="alert" hidden style="margin-top:12px"></div>
 <section id="login" class="card" style="margin-top:20px;max-width:420px">
@@ -119,7 +120,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 })();
 </script>
 <script type="module">
-import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220b";
+import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
 import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { buildProductIndex, searchProducts, buildOrderIndex, searchOrders, productKeywordIdeas } from "./search.js?v=20261220s";
 
