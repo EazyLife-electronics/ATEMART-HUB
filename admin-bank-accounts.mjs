@@ -64,10 +64,8 @@ async function save() {
     if (isDefault) defaultId = id;
     accounts.push({ id, label: label || bankName, bankName, accountName, accountNumber, active, isDefault });
   }
-  if (accounts.length && !accounts.some(a => a.id === defaultId && a.active)) {
-    defaultId = accounts.find(a => a.active).id;
-    accounts.forEach(a => a.isDefault = a.id === defaultId);
-  }
+  if (!accounts.some(a => a.id === defaultId && a.active)) defaultId = (accounts.find(a => a.active) || {}).id || null;
+  accounts.forEach(a => a.isDefault = !!defaultId && a.id === defaultId);
   button.disabled = true; error.textContent = "Saving…";
   try {
     await setDoc(doc(db, "publicSettings", "paymentAccounts"), {
