@@ -382,7 +382,7 @@ function chooseSellerClient(id) {
   selectedClient = staffClients.find(c => c.id === id) || null;
   ["cartClient", "qoClient"].forEach(k => { if ($(k)) $(k).value = selectedClient ? selectedClient.id : ""; });
   FORMS.forEach(f => {
-    const vals = selectedClient ? [selectedClient.name, displayClientPhone(selectedClient.phone), selectedClient.address] : [saved.name || (user ? user.displayName || "" : ""), saved.phone, saved.address];
+    const vals = selectedClient ? [selectedClient.name, displayClientPhone(selectedClient.phone), selectedClient.address] : (staffSale ? ["", "", ""] : [saved.name || (user ? user.displayName || "" : ""), saved.phone, saved.address]);
     f.forEach((id, i) => { $(id).value = vals[i] || ""; $(id).disabled = !!selectedClient; });
   });
 }
@@ -885,7 +885,7 @@ async function checkAdmin(u) {
   renderSellerClients();
 }
 onAuthStateChanged(auth, async u => {
-  user = u; $("adminBtn").hidden = true; paintUser(); checkAdmin(u);
+  user = u; $("adminBtn").hidden = true; paintUser(); await checkAdmin(u);
   if (u) {
     try {
       const sn = await getDoc(doc(db, "customers", u.uid));
