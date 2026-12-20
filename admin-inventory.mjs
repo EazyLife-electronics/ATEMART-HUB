@@ -1,4 +1,5 @@
 import { auth, db } from "./auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, onSnapshot, query, orderBy,
   runTransaction, serverTimestamp
@@ -126,6 +127,16 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     tx.update(trackingRef,{status:next});
   });
 }
+onAuthStateChanged(auth, user => {
+  if (!user) {
+    if (stopProducts) stopProducts();
+    if (stopInventory) stopInventory();
+    if (stopMovements) stopMovements();
+    stopProducts = stopInventory = stopMovements = null;
+    products = []; inventory = new Map(); movements = []; started = false;
+    const panel = $("iv"); if (panel) panel.innerHTML = "";
+  }
+});
 export function initInventory() {
   if(started)return;
   started=true;
