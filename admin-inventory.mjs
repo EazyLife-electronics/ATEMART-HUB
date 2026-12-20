@@ -93,9 +93,11 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     const orderSnap=await tx.get(orderRef);
     if(!orderSnap.exists())throw new Error("Order no longer exists.");
     const order=orderSnap.data(), oldStatus=String(order.status||"").toLowerCase(), next=String(newStatus||"").toLowerCase();
-    if(!["new","confirmed","dispatched","delivered","cancelled"].includes(next))throw new Error("Invalid order status.");
+    if(!["new","confirmed","dispatched","delivered","returned","cancelled"].includes(next))throw new Error("Invalid order status.");
     if(oldStatus===next)return;
-    if(oldStatus==="cancelled" && next!=="cancelled")throw new Error("A cancelled order cannot be reopened. Create a new order instead.");
+    if(["cancelled","returned"].includes(oldStatus) && next!==oldStatus)throw new Error("A closed order cannot be reopened. Create a new order instead.");
+    if(oldStatus==="delivered" && next==="cancelled")throw new Error("A delivered order should be marked Returned, not Cancelled.");
+    if(next==="returned" && oldStatus!=="delivered")throw new Error("Only a delivered order can be marked Returned.");
     const trackingSnap=await tx.get(trackingRef);
     if(!trackingSnap.exists())throw new Error("Order tracking record is missing; status was not changed.");
     const items=Array.isArray(order.items)?order.items:[];
@@ -107,7 +109,7 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
       grouped.set(id,(grouped.get(id)||0)+qty);
     }
     const deduct=["confirmed","dispatched","delivered"].includes(next) && !["confirmed","dispatched","delivered"].includes(oldStatus) && order.inventoryApplied!==true;
-    const restore=next==="cancelled" && order.inventoryApplied===true && order.inventoryReturned!==true;
+    const restore=["cancelled","returned"].includes(next) && order.inventoryApplied===true && order.inventoryReturned!==true;
     const changes=[];
     if(deduct||restore){
       for(const [id,qty] of grouped){
@@ -121,7 +123,7 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
       const p=products.find(x=>x.id===c.id);
       tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:number(c.data.reorderLevel),costPrice:number(c.data.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       const movement=doc(collection(db,"inventoryMovements"));
-      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":"Approved order cancelled; stock restored",reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     }
     tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp()}:{}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
     tx.update(trackingRef,{status:next});
