@@ -59,6 +59,9 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <input id="tr" required placeholder="1:78000, 5:76000, 20:74000">
 <label for="de">Description (shown on the product page)</label>
 <textarea id="de" rows="4" maxlength="1500" placeholder="Parboiled long-grain rice, 50kg bag. Clean and stone-free. Good for shops and restaurants."></textarea>
+<label for="sk">Search keywords and alternative names (comma-separated)</label>
+<input id="sk" placeholder="e.g. soda, fizzy drink, coke, carbonated drink">
+<div class="mut" style="margin:-4px 0 10px">Add words customers may search for even when they are not in the product name.</div>
 <label for="photoFiles">Upload product photos from your phone or computer (up to 6 total)</label>
 <input id="photoFiles" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
 <div class="mut" id="photoPreview">Choose up to 6 images. The first image will be the main product photo.</div>
@@ -375,7 +378,8 @@ $("f").onsubmit = async e => {
   if (!tiers) { $("ferr").textContent = "Price breaks must look like 1:78000, 5:76000."; return; }
   const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
   if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
-  const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), inStock: $("st").checked };
+  const searchTerms = $("sk").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30);
+  const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), searchTerms, inStock: $("st").checked };
   try {
     if (editId) await setDoc(doc(db, "products", editId), data, { merge: true });
     else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
@@ -390,7 +394,7 @@ $("pl").onclick = async e => {
     $("tr").value = p.tiers.map(t => t.min + ":" + t.price).join(", ");
     $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false;
     $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("\n");
-    $("de").value = p.description || ""; renderAttachedImagePreviews();
+    $("de").value = p.description || ""; $("sk").value = Array.isArray(p.searchTerms) ? p.searchTerms.join(", ") : (p.searchTerms || ""); renderAttachedImagePreviews();
     $("ft").textContent = "Edit product"; $("fc").hidden = false; window.scrollTo(0, 0);
   }
   if (d.d && confirm("Delete this product?")) { await deleteDoc(doc(db, "products", d.d)); loadProducts(); }

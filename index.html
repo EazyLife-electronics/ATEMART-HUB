@@ -154,7 +154,7 @@ body:has(dialog[open]){overflow:hidden}
 <body>
 <header><div class="bar">
 <a class="brand" href="./"><img src="logo.svg" alt="" width="32" height="32"><span>ÀTẸ<b>Mart</b></span></a>
-<input id="q" class="search" type="search" placeholder="Search rice, oil, soap…" aria-label="Search products">
+<input id="q" class="search" type="search" placeholder="Search products, brands, categories…" aria-label="Search products">
 <button class="acct" id="acct">Sign in</button>
 <button class="cartbtn" id="open">Cart (<span id="n">0</span>)</button>
 </div></header>
@@ -276,8 +276,55 @@ function syncCards() {
   }
 }
 
+// Search is local, instant and catalogue-driven. Admin keywords let us add product-specific
+// names and local terms without relying on an external search or AI service.
+const normalizeSearch = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const SEARCH_SYNONYM_GROUPS = [
+  ["soft drinks", "soft drink", "soda", "sodas", "fizzy drinks", "fizzy drink", "carbonated drinks", "carbonated drink", "coke", "coca cola", "cola", "fanta", "sprite", "pepsi", "mirinda", "7up", "7 up", "schweppes"],
+  ["bottled water", "table water", "drinking water", "pure water", "sachet water", "water"],
+  ["energy drinks", "energy drink", "power drink", "red bull", "fearless", "monster"],
+  ["washing powder", "laundry detergent", "detergent", "washing soap", "omo", "sunlight", "so klin"],
+  ["toilet soap", "bath soap", "bar soap", "body soap"],
+  ["cooking oil", "vegetable oil", "groundnut oil", "palm oil"],
+  ["tomato paste", "tomato puree", "tin tomato"],
+  ["powdered milk", "evaporated milk", "milk"],
+  ["instant noodles", "noodles", "indomie"],
+  ["biscuits", "cookies", "crackers"]
+];
+function searchScore(p, queryText) {
+  const name = normalizeSearch(p.name);
+  const category = normalizeSearch(p.category);
+  const description = normalizeSearch(p.description);
+  const unitText = normalizeSearch(p.unit);
+  const extras = Array.isArray(p.searchTerms) ? p.searchTerms : String(p.searchTerms || "").split(",");
+  const keywords = extras.map(normalizeSearch).filter(Boolean);
+  const allText = [name, category, description, unitText, normalizeSearch(p.brand), ...keywords].join(" ");
+  let score = 0;
+  if (name === queryText) score = Math.max(score, 1000);
+  else if (name.startsWith(queryText)) score = Math.max(score, 800);
+  else if (name.includes(queryText)) score = Math.max(score, 650);
+  if (category === queryText) score = Math.max(score, 600);
+  else if (category.includes(queryText)) score = Math.max(score, 500);
+  if (allText.includes(queryText)) score = Math.max(score, 350);
+  const group = SEARCH_SYNONYM_GROUPS.find(items => items.includes(queryText));
+  if (group) {
+    for (const alias of group) {
+      if (name.includes(alias)) score = Math.max(score, 550);
+      else if (category.includes(alias)) score = Math.max(score, 450);
+      else if (allText.includes(alias)) score = Math.max(score, 300);
+    }
+  }
+  const tokens = queryText.split(" ").filter(Boolean);
+  if (tokens.length > 1 && tokens.every(token => allText.includes(token))) score = Math.max(score, 250);
+  return score;
+}
 function grid() {
-  const l = P.filter(p => (cat === "All" || p.category === cat) && p.name.toLowerCase().includes(term));
+  const queryText = normalizeSearch(term);
+  const l = P.filter(p => cat === "All" || p.category === cat)
+    .map((p, i) => ({ p, i, score: queryText ? searchScore(p, queryText) : 1 }))
+    .filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map(x => x.p);
   $("count").textContent = `${l.length} product${l.length === 1 ? "" : "s"}${cat !== "All" || term ? " found" : ""}`;
   $("grid").innerHTML = l.length ? l.map(p => {
     const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(p.unit) + "s: " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
@@ -580,7 +627,7 @@ document.addEventListener("click", async e => {
     $("doneDlg").showModal();
   }
 });
-$("q").addEventListener("input", e => { term = e.target.value.toLowerCase(); grid(); });
+$("q").addEventListener("input", e => { term = e.target.value; grid(); });
 $("tc").addEventListener("keydown", e => { if (e.key === "Enter") track(); });
 paintUser();
 load();
