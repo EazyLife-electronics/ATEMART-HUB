@@ -177,11 +177,11 @@ function watchMyDeliveries() {
 function renderDeliveries() {
   const active = deliveryOrders.filter(o => o.status !== "cancelled");
   $("deliveryList").innerHTML = !active.length ? '<div class="card"><p class="mut">No deliveries have been assigned to you yet.</p></div>' : active.map(o => {
-    const code=o.trackingCode||o.id, done=o.status==="delivered", waiting=o.status!=="dispatched"&&!done;
+    const code=o.trackingCode||o.id, done=o.status==="delivered"||o.status==="returned", waiting=o.status!=="dispatched"&&!done;
     const items=(o.items||[]).map(i=>Number(i.qty||0)+" × "+esc(i.name||"Product")).join("<br>");
     const tel=String(o.phone||"").replace(/\D/g,"");
     const wa="https://wa.me/"+(tel.startsWith("0")?"234"+tel.slice(1):tel)+"?text="+encodeURIComponent("Hello "+(o.name||"")+", I am contacting you about your ÀtẹMart delivery "+code+".");
-    return '<div class="card"><div class="item"><strong>'+esc(code)+' · '+esc(o.name||"Customer")+'</strong><span class="bdg '+(done?'ok':o.deliveryStatus==="failed"?'warn':'')+'">'+(done?"Delivered":o.deliveryStatus==="failed"?"Delivery issue":waiting?"Awaiting dispatch":"Out for delivery")+'</span></div>'+
+    return '<div class="card"><div class="item"><strong>'+esc(code)+' · '+esc(o.name||"Customer")+'</strong><span class="bdg '+(done?'ok':o.deliveryStatus==="failed"?'warn':'')+'">'+(o.status==="returned"?"Returned":done?"Delivered":o.deliveryStatus==="failed"?"Delivery issue":waiting?"Awaiting dispatch":"Out for delivery")+'</span></div>'+
       '<div class="mut">'+esc(o.phone||"")+' · '+esc(o.address||"")+'</div><div style="margin:10px 0">'+items+'</div><div class="mut">Order total: ₦'+Number(o.total||0).toLocaleString("en-NG")+'</div>'+
       (o.deliveryNote?'<p class="mut">Last delivery note: '+esc(o.deliveryNote)+'</p>':'')+
       '<div class="acts"><a class="lnk" href="tel:'+esc(tel)+'">Call customer</a><a class="lnk" href="'+wa+'" target="_blank" rel="noopener">WhatsApp</a></div>'+
