@@ -182,6 +182,15 @@ service cloud.firestore {
 
     // Customers managed by salesmen. The document ID is the phone number (234 + 10 digits),
     // so the same phone can never be registered twice.
+    // Inventory quantities and the movement ledger are private business records.
+    // Public product availability remains controlled only by products.inStock.
+    match /inventory/{productId} {
+      allow read, write: if isAdmin();
+    }
+    match /inventoryMovements/{movementId} {
+      allow read, write: if isAdmin();
+    }
+
     match /clients/{clientId} {
       // get also works for a phone nobody has registered yet, so a salesman can check for a duplicate.
       allow get: if isAdmin()
