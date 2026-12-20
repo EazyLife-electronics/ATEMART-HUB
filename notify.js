@@ -56,15 +56,15 @@ export function whatsappText(o = {}) {
 // segments when the tracking URL or essential details make a single segment impractical.
 export function smsText(o = {}) {
   const code = o.trackingCode || o.id || "order";
-  const status = (LABEL[o.status] || "Update").toUpperCase();
+  const status = ({new:"NEW",confirmed:"CONFIRMED",dispatched:"ON WAY",delivered:"DELIVERED",returned:"RETURNED",cancelled:"CANCELLED"}[o.status] || "UPDATE");
   const count = (o.items || []).length;
   const paidKnown = o.paymentTotal != null;
   const paid = Math.max(0, Number(o.paymentTotal) || 0);
   const balance = o.paymentBalance == null ? Math.max(0, Number(o.total || 0) - paid) : Math.max(0, Number(o.paymentBalance) || 0);
-  const payment = paidKnown ? " Paid NGN " + Math.round(paid).toLocaleString("en-NG") + "; due NGN " + Math.round(balance).toLocaleString("en-NG") + "." : "";
-  const raw = "ATEMART " + code + ": " + status + ". " + count + " item" + (count === 1 ? "" : "s") +
-    ", NGN " + Math.round(Number(o.total) || 0).toLocaleString("en-NG") + "." + payment +
-    " Track: " + trackLink(code);
+  const payment = paidKnown ? (paid > 0 ? "; paid " + Math.round(paid).toLocaleString("en-NG") : "") + (balance > 0 ? "; due " + Math.round(balance).toLocaleString("en-NG") : "") : "";
+  const raw = "ATEMART " + code + " " + status + "; " + count + " item" + (count === 1 ? "" : "s") +
+    "; NGN" + Math.round(Number(o.total) || 0).toLocaleString("en-NG") + payment +
+    ". Track " + trackLink(code);
   return raw.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[’‘]/g, "'").replace(/[–—]/g, "-").replace(/[^\x20-\x7E]/g, "");
 }
 
