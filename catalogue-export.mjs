@@ -61,7 +61,10 @@ export async function exportCataloguePdf(products) {
   const W=210, left=12, right=198;
   const now=new Date().toLocaleDateString("en-NG",{year:"numeric",month:"long",day:"numeric"});
   pdf.setFillColor(6,75,41);pdf.rect(0,0,W,34,"F");
-  pdf.setTextColor(255,255,255);pdf.setFont("helvetica","bold");pdf.setFontSize(22);\n  const brandCanvas=document.createElement("canvas");brandCanvas.width=520;brandCanvas.height=100;\n  const brandCtx=brandCanvas.getContext("2d");brandCtx.fillStyle="#ffffff";brandCtx.font="bold 72px sans-serif";brandCtx.textBaseline="middle";brandCtx.fillText("ÀtẹMart",4,52);\n  pdf.addImage(brandCanvas.toDataURL("image/png"),"PNG",left,3,43,10);
+  pdf.setTextColor(255,255,255);pdf.setFont("helvetica","bold");pdf.setFontSize(22);
+  const brandCanvas=document.createElement("canvas");brandCanvas.width=520;brandCanvas.height=100;
+  const brandCtx=brandCanvas.getContext("2d");brandCtx.fillStyle="#ffffff";brandCtx.font="bold 72px sans-serif";brandCtx.textBaseline="middle";brandCtx.fillText("ÀtẹMart",4,52);
+  pdf.addImage(brandCanvas.toDataURL("image/png"),"PNG",left,3,43,10);
   pdf.setFont("helvetica","normal");pdf.setFontSize(9);pdf.text("WHOLESALE BUSINESS PRICE LIST",left,23);
   pdf.setFontSize(8);pdf.text("Prepared "+now,right,23,{align:"right"});
   pdf.setTextColor(30,45,34);pdf.setFont("helvetica","normal");pdf.setFontSize(8);
