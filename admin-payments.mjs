@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const METHODS={cash:"Cash",bank_transfer:"Bank transfer",pos:"POS",card:"Card",other:"Other"};
 const TERMS={prepaid:"Prepaid",pay_on_delivery:"Pay on delivery",credit:"Credit",installment:"Installment"};
-const CLOSED=new Set(["cancelled"]);
+const CLOSED=new Set(["cancelled","returned"]);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG");
 const pending=new WeakSet();
