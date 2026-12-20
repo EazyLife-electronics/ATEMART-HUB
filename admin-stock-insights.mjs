@@ -10,7 +10,7 @@ const approved=o=>["confirmed","dispatched","delivered"].includes(String(o.statu
 const dateOf=v=>{if(!v)return null;const d=typeof v.toDate==="function"?v.toDate():new Date(v);return Number.isNaN(d.getTime())?null:d;};
 const dayStart=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
 function buildRows(){
- const today=dayStart(new Date()),windows=[7,14,30],sold=new Map();
+ const today=dayStart(new Date()),sold=new Map();
  for(const o of orders){if(!approved(o))continue;const d=dateOf(o.createdAt);if(!d)continue;const age=Math.floor((today-dayStart(d))/86400000);if(age<0||age>=30)continue;
   for(const item of (Array.isArray(o.items)?o.items:[])){const id=String(item.id||"");if(!id)continue;const qty=Math.max(0,Number(item.qty)||0);if(!sold.has(id))sold.set(id,{7:0,14:0,30:0});const x=sold.get(id);x[30]+=qty;if(age<14)x[14]+=qty;if(age<7)x[7]+=qty;}
  }
