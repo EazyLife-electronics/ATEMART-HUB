@@ -180,7 +180,7 @@ button{min-height:44px}
 <div id="stL"></div></div>
 
 <div id="ov" hidden><h2>Orders</h2>
-<div class="tabs" style="margin:8px 0 12px"><button type="button" id="ordersActive">Active orders</button><button type="button" class="sec" id="ordersArchive">Order archive</button></div>
+<div class="tabs" style="margin:8px 0 12px"><button type="button" id="ordersActive">Active orders <span class="cnt" id="activeOrderCount">0</span></button><button type="button" class="sec" id="ordersArchive">Order archive <span class="cnt" id="archiveOrderCount">0</span></button></div>
 <label for="orderSearch">Search orders</label><input id="orderSearch" type="search" placeholder="Name, phone, tracking code or item…">
 <div class="two"><div><label for="orderFrom">From date</label><input id="orderFrom" type="date"></div><div><label for="orderTo">To date</label><input id="orderTo" type="date"></div></div>
 <div class="item"><button type="button" class="sec" id="clearOrderDates">Clear dates</button><span class="mut" id="orderModeHint">Orders needing attention</span></div>
@@ -975,6 +975,10 @@ function watchOrders() {
   });
 }
 function renderOrders() {
+  const activeOrderCount = orders.filter(o => ["new", "confirmed", "dispatched"].includes(o.status)).length;
+  const archiveOrderCount = orders.filter(o => ["delivered", "cancelled", "returned"].includes(o.status)).length;
+  $("activeOrderCount").textContent = activeOrderCount;
+  $("archiveOrderCount").textContent = archiveOrderCount;
   const ae = document.activeElement;      // do not rebuild the list while someone is typing in an order card
   if (ae && ae !== document.body && $("ol").contains(ae) && ae.matches("input,textarea")) { ordersDirty = true; return; }
   const q = $("orderSearch").value.trim();
