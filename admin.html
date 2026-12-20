@@ -177,12 +177,12 @@ function showPhotoPreviews() {
 }
 $("photoFiles").onchange = () => {
   const files = Array.from($("photoFiles").files || []);
-  const existing = $("im").value.split("\\n").map(s => s.trim()).filter(Boolean);
+  const existing = $("im").value.split("\n").map(s => s.trim()).filter(Boolean);
   if (files.length + existing.length > 6) {
     $("uploadStatus").textContent = "There is room for " + Math.max(0, 6 - existing.length) + " more photo(s).";
     $("photoFiles").value = ""; selectedPhotoFiles = []; showPhotoPreviews(); return;
   }
-  const valid = files.every(f => /^image\\/(jpeg|png|webp|avif)$/.test(f.type) && f.size <= 10 * 1024 * 1024);
+  const valid = files.every(f => /^image\/(jpeg|png|webp|avif)$/.test(f.type) && f.size <= 10 * 1024 * 1024);
   if (!valid) {
     $("uploadStatus").textContent = "Use JPG, PNG, WebP or AVIF images up to 10 MB each.";
     $("photoFiles").value = ""; selectedPhotoFiles = []; showPhotoPreviews(); return;
@@ -192,7 +192,7 @@ $("photoFiles").onchange = () => {
 $("uploadPhotos").onclick = async () => {
   if (!current || !current.emailVerified) { $("uploadStatus").textContent = "Sign in with a verified admin account first."; return; }
   if (!selectedPhotoFiles.length) { $("uploadStatus").textContent = "Choose photos first."; return; }
-  const existing = $("im").value.split("\\n").map(s => s.trim()).filter(Boolean);
+  const existing = $("im").value.split("\n").map(s => s.trim()).filter(Boolean);
   if (existing.length + selectedPhotoFiles.length > 6) { $("uploadStatus").textContent = "A product can have up to 6 photos."; return; }
   $("uploadPhotos").disabled = true;
   try {
@@ -224,7 +224,7 @@ $("uploadPhotos").onclick = async () => {
       if (!response.ok || !result.url) throw new Error(result.message || "ImageKit upload failed.");
       uploaded.push(result.url);
     }
-    $("im").value = [...existing, ...uploaded].join("\\n");
+    $("im").value = [...existing, ...uploaded].join("\n");
     selectedPhotoFiles = []; $("photoFiles").value = ""; showPhotoPreviews();
     $("uploadStatus").textContent = uploaded.length + " photo(s) uploaded successfully.";
   } catch (error) {
