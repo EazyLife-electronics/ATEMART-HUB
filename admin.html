@@ -93,8 +93,9 @@ button{min-height:44px}
 </section>
 
 <section id="app" hidden>
-<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t7">Reports</button><button class="sec" id="t8">Payment accounts</button></div>
+<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t7">Reports</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button></div>
 
+<div id="th" hidden><h2>Theme &amp; Experience Manager</h2><div id="themeManager" class="mut">Loading theme controls…</div></div>
 <div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals count confirmed, out-for-delivery and delivered orders.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of confirmed sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
 
 <div id="pv">
@@ -220,6 +221,7 @@ import { initStockInsights } from "./admin-stock-insights.mjs?v=20261221a";
 import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v=20261221a";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221c";
+import { initThemeManager } from "./admin-theme-manager.mjs?v=20261221a";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
@@ -251,7 +253,7 @@ To approve it, create the document <code>adminAccess/${esc(u.uid)}</code> in Fir
     else gate("Could not reach the database. Check your connection and refresh.", "");
     return;
   }
-  show("app"); tab(tabFromHash()); renderDashboard(); initStockInsights(); initBankAccounts(); loadProducts(); watchStaff(); watchClients();
+  show("app"); tab(tabFromHash()); renderDashboard(); initStockInsights(); initBankAccounts(); loadProducts(); watchStaff(); watchClients(); initThemeManager(current).catch(e => { const el=$("themeManager"); if(el)el.textContent="Theme manager could not load: "+e.message; });
   setupCatalogueExports({getProducts:()=>products,idsPrefix:"admin"});
 }
 
@@ -263,8 +265,8 @@ $("gate").onclick = async e => {
   if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
-const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t6: "pu", t7: "rp", t8: "ba" };
-const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t6: "purchases", t7: "reports", t8: "payment-accounts" };
+const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t6: "pu", t7: "rp", t8: "ba", t9: "th" };
+const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t6: "purchases", t7: "reports", t8: "payment-accounts", t9: "theme-manager" };
 const tabFromHash = () => Object.keys(TABNAME).find(k => TABNAME[k] === location.hash.slice(1)) || "t0";
 function setTabCount(id, base, n) { $(id).innerHTML = esc(base) + (n ? `<span class="cnt" aria-label="${n} need attention">${n}</span>` : ""); }
 function tab(id) {

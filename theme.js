@@ -493,6 +493,9 @@ function paintMode() {
 }
 
 const UI_CSS = `
+/* Explicit mode variables override the operating-system media query on every page. */
+:root[data-mode="light"]{color-scheme:light;--g:#1b6b21;--g2:#0f4a15;--o:#c2410c;--y:#f9a61a;--bg:#fbfaf6;--card:#ffffff;--ink:#16221a;--mut:#5b6a5f;--line:#dfe5dc;--tint:#eaf3e6;--on:#ffffff}
+:root[data-mode="dark"]{color-scheme:dark;--g:#5fbf68;--g2:#0f2a14;--o:#ff9b6b;--y:#f9a61a;--bg:#0e1710;--card:#16231a;--ink:#eef4ec;--mut:#9db0a1;--line:#27382b;--tint:#1a2c1e;--on:#0e1710}
 #fest-banner{position:relative;z-index:6;background:var(--g2,#0f4a15);color:#fff;border-bottom:3px solid var(--y,#f9a61a);padding:7px 40px 7px 14px;text-align:center;font:600 14px/1.35 Figtree,system-ui,sans-serif}
 #fest-banner span{opacity:.88;font-weight:500;margin-left:8px}
 #fest-banner button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:transparent;color:#fff;font-size:20px;line-height:1;cursor:pointer;border-radius:8px}
