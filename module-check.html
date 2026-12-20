@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ÀtẹMart module loading check</title>
+  <style>
+    body{font:16px system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 18px;color:#183323}
+    h1{color:#064b29}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f3;padding:14px;border-radius:8px}
+  </style>
+</head>
+<body>
+  <h1>ÀtẹMart browser module check</h1>
+  <p>This page tests whether Chrome can execute the same Firebase ES modules used by the admin page.</p>
+  <p id="status">Checking modules…</p>
+  <pre id="details">Please wait.</pre>
+  <script type="module">
+    const status = document.getElementById("status");
+    const details = document.getElementById("details");
+    try {
+      const [{ initializeApp }, { getAuth }, { getFirestore }, { firebaseConfig }] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+        import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
+        import("./firebase-config.js")
+      ]);
+      const app = initializeApp(firebaseConfig, "atemart-module-check");
+      getAuth(app);
+      getFirestore(app);
+      status.textContent = "PASS: Firebase ES modules executed successfully.";
+      details.textContent = "Firebase App, Auth, Firestore, and the local ÀtẹMart configuration all imported and executed.\nProject: " + firebaseConfig.projectId;
+    } catch (error) {
+      status.textContent = "FAIL: A browser module failed to load or execute.";
+      details.textContent = (error && (error.stack || error.message)) || String(error);
+    }
+  </script>
+</body>
+</html>
