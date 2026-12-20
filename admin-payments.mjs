@@ -1,7 +1,7 @@
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  collection, doc, getDocs, updateDoc, query, orderBy, runTransaction, serverTimestamp
+  collection, doc, getDoc, getDocs, updateDoc, query, orderBy, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const METHODS={cash:"Cash",bank_transfer:"Bank transfer",pos:"POS",card:"Card",other:"Other"};
 const TERMS={prepaid:"Prepaid",pay_on_delivery:"Pay on delivery",credit:"Credit",installment:"Installment"};
@@ -44,7 +44,7 @@ async function enhance(card){
  try{
   const id=card.dataset.orderCard;if(!id)return;
   const [orderSnap,payments]=await Promise.all([
-   import("./auth.js").then(async ({db})=>{const {getDoc,doc}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");return getDoc(doc(db,"orders",id));}),
+   getDoc(doc(db,"orders",id)),
    paymentsFor(id).catch(()=>[])
   ]);
   if(!orderSnap.exists()||!card.isConnected)return;
