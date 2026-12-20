@@ -278,7 +278,7 @@ function syncCards() {
 
 // Search is local, instant and catalogue-driven. Admin keywords let us add product-specific
 // names and local terms without relying on an external search or AI service.
-const normalizeSearch = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normalizeSearch = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const SEARCH_SYNONYM_GROUPS = [
   ["soft drinks", "soft drink", "soda", "sodas", "fizzy drinks", "fizzy drink", "carbonated drinks", "carbonated drink", "coke", "coca cola", "cola", "fanta", "sprite", "pepsi", "mirinda", "7up", "7 up", "schweppes"],
   ["bottled water", "table water", "drinking water", "pure water", "sachet water", "water"],
