@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    loadingBar.loadingBar = newProgress
+                    loadingBar.progress = newProgress
                     loadingBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
 
@@ -143,12 +143,12 @@ class MainActivity : ComponentActivity() {
             })
         }
 
-        loadingBar = ProgressBar(this, null, android.R.attr.loadingBarBarStyleHorizontal).apply {
+        loadingBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = false
             max = 100
-            loadingBar.loadingBar = 0
-            loadingBarTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 121, 0))
-            loadingBarBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 121, 0))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(3),
