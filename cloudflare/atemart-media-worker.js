@@ -20,7 +20,7 @@ function cors(origin) {
   if (!ALLOWED_ORIGINS.has(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
@@ -82,22 +82,41 @@ export default {
       if (!ALLOWED_ORIGINS.has(origin)) return new Response("Origin not allowed", { status: 403 });
       return new Response(null, { status: 204, headers: cors(origin) });
     }
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/auth") {
-      return json({ error: "Not found" }, 404, origin);
-    }
+    const pathname = new URL(request.url).pathname;
     if (!ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, origin);
     if (!env.IMAGEKIT_PRIVATE_KEY || !env.IMAGEKIT_PUBLIC_KEY) {
       return json({ error: "ImageKit Worker settings are incomplete." }, 500, origin);
     }
+    if (!["/auth", "/files"].includes(pathname)) return json({ error: "Not found" }, 404, origin);
+    if (!["GET", "POST"].includes(request.method)) return json({ error: "Method not allowed" }, 405, origin);
     const auth = request.headers.get("Authorization") || "";
     if (!auth.startsWith("Bearer ")) return json({ error: "Sign in as an approved admin." }, 401, origin);
     try {
       const ok = await isApprovedAdmin(auth.slice(7));
       if (!ok) return json({ error: "This account is not an approved, verified ÀtẹMart admin." }, 403, origin);
-      const signed = await signUpload(env.IMAGEKIT_PRIVATE_KEY);
-      return json({ ...signed, publicKey: env.IMAGEKIT_PUBLIC_KEY }, 200, origin);
+      if (pathname === "/auth" && request.method === "POST") {
+        const signed = await signUpload(env.IMAGEKIT_PRIVATE_KEY);
+        return json({ ...signed, publicKey: env.IMAGEKIT_PUBLIC_KEY }, 200, origin);
+      }
+      if (pathname === "/files" && request.method === "GET") {
+        const requested = new URL(request.url);
+        const path = requested.searchParams.get("path") || "/atemart-hub/products/";
+        if (!path.startsWith("/atemart-hub/") || path.includes("..")) {
+          return json({ error: "Only ÀtẹMart media folders can be browsed." }, 400, origin);
+        }
+        const limit = Math.min(100, Math.max(1, Number(requested.searchParams.get("limit")) || 100));
+        const skip = Math.max(0, Number(requested.searchParams.get("skip")) || 0);
+        const apiUrl = "https://api.imagekit.io/v1/files?path=" + encodeURIComponent(path) + "&limit=" + limit + "&skip=" + skip;
+        const imageKitResponse = await fetch(apiUrl, {
+          headers: { Authorization: "Basic " + btoa(env.IMAGEKIT_PRIVATE_KEY + ":") }
+        });
+        const result = await imageKitResponse.json().catch(() => ({}));
+        if (!imageKitResponse.ok) return json({ error: result.message || "ImageKit could not list this folder." }, imageKitResponse.status, origin);
+        return json({ files: Array.isArray(result) ? result : [] }, 200, origin);
+      }
+      return json({ error: "Not found" }, 404, origin);
     } catch (error) {
-      return json({ error: "Could not verify admin access. Please sign in again and retry." }, 401, origin);
+      return json({ error: "Could not verify admin access or load media. Please sign in again and retry." }, 401, origin);
     }
   }
 };
