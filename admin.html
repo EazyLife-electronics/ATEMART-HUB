@@ -33,6 +33,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <div class="w">
 <div class="top"><h1>ÀTẸMART HUB admin</h1><button class="sec" id="out" hidden>Sign out</button></div>
 
+<div id="adminBootError" class="card err" role="alert" hidden style="margin-top:12px"></div>
 <section id="login" class="card" style="margin-top:20px;max-width:420px">
 <p>Sign in with Google or your email. You can also create an account here.</p>
 <button id="in">Sign in or create account</button>
@@ -80,10 +81,30 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </section>
 </div>
 
+<script>
+(function(){
+  var started = false;
+  window.addEventListener("error", function(e){
+    var box = document.getElementById("adminBootError");
+    if (box) { box.hidden = false; box.textContent = "Admin page error: " + (e.message || "A script failed to load.") + " Reload this page and share this message."; }
+  }, true);
+  window.addEventListener("unhandledrejection", function(e){
+    var box = document.getElementById("adminBootError");
+    if (box) { box.hidden = false; box.textContent = "Admin startup error: " + ((e.reason && e.reason.message) || String(e.reason || "Unknown error")); }
+  });
+  window.setTimeout(function(){
+    if (!window.__atemartAdminStarted) {
+      var box = document.getElementById("adminBootError");
+      if (box) { box.hidden = false; box.textContent = "The admin JavaScript did not start. This is a page-loading problem, not an account-approval problem. Please send us a screenshot of this message."; }
+    }
+  }, 5000);
+})();
+</script>
 <script type="module">
-import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
+import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220b";
 import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nf = x => "₦" + Number(x).toLocaleString("en-NG");
