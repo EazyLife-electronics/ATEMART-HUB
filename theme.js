@@ -569,7 +569,7 @@ function apply(id, { force = false } = {}) {
   if (settings.decor && e.trim && e.trim !== "none") {
     const L = trimLayers(e, gold);
     if (L) {
-      const host = document.querySelector("header"), tr = document.createElement("div");
+      const host = document.querySelector("header .bar") || document.querySelector(".top") || document.querySelector("header"), tr = document.createElement("div");
       tr.className = "fx-trim" + (host ? "" : " fixed"); tr.setAttribute("aria-hidden", "true"); tr.style.height = L.h + "px";
       const a = document.createElement("i"); a.style.backgroundImage = L.a; a.style.backgroundSize = `${L.w}px ${L.h}px`; tr.appendChild(a);
       if (L.b) { const b = document.createElement("i"); b.className = "b"; b.style.backgroundImage = L.b; b.style.backgroundSize = `${L.w}px ${L.h}px`; tr.appendChild(b); }
