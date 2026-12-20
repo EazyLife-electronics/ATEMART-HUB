@@ -766,6 +766,7 @@ $("bdGo").onclick = async () => {
 /* ---------- Orders (live: new orders appear without refreshing) ---------- */
 const STATUSES = [["new", "New"], ["confirmed", "Confirmed"], ["dispatched", "Out for delivery"], ["delivered", "Delivered"], ["returned", "Returned"], ["cancelled", "Cancelled"]];
 const SLABEL = Object.fromEntries(STATUSES);
+const NEXT_STATUS = { new: ["confirmed","dispatched","cancelled"], confirmed: ["dispatched","delivered","cancelled"], dispatched: ["delivered","cancelled"], delivered: ["returned"], cancelled: [], returned: [] };
 const BASE_TITLE = document.title;
 let sfilter = "all", unsubOrders = null;
 const intl = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "234" + d.slice(1); return d; };
@@ -798,7 +799,7 @@ function renderOrders() {
     const when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
     const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/[^\d+]/g, "");
     const wa = "https://wa.me/" + intl(o.phone) + "?text=" + encodeURIComponent("Hello " + o.name + ", this is ÀTẸMART HUB about your order " + code + ".");
-    const opts = SLABEL[o.status] ? STATUSES : [...STATUSES, [o.status, o.status]];
+    const opts = [[o.status, SLABEL[o.status] || o.status], ...(NEXT_STATUS[o.status] || []).map(k => [k, SLABEL[k] || k])];
     return `<div class="card" data-order-card="${esc(o.id)}"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
 <div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.clientId ? phoneShow(o.phone) : o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : (o.createdByUid ? " · staff sale" : " · guest")}${o.clientShopName ? " · Shop: " + esc(o.clientShopName) : ""}${o.salesmanName ? " · Sold by: " + esc(o.salesmanName) : ""}</div>
