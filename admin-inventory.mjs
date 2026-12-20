@@ -81,7 +81,7 @@ async function adjust(id,direction) {
       const snap=await tx.get(invRef), old=snap.exists()?snap.data():{};
       const before=number(old.quantityOnHand), delta=direction*qty, after=before+delta;
       if(after<0)throw new Error("Insufficient stock. Current quantity is "+before+".");
-      tx.set(invRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",quantityOnHand:after,reorderLevel:number(old.reorderLevel),costPrice:number(old.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(invRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",quantityOnHand:after,reorderLevel:old.reorderLevel==null?2:number(old.reorderLevel),costPrice:number(old.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     });
     toast("Stock updated"); 
