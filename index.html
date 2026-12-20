@@ -796,7 +796,7 @@ const drawer = o => {
 /* ---------- Placing orders (cart and Order now share this) ---------- */
 async function placeOrder(lines, c, ui, note) {
   const sellerClient = staffSale ? selectedClient : null;
-  if (sellerClient) c = { name: sellerClient.name, phone: displayClientPhone(sellerClient.phone), address: sellerClient.address };
+  if (sellerClient) c = { name: sellerClient.name, phone: sellerClient.phone, address: sellerClient.address };
   const items = lines.filter(l => find(l.id) && find(l.id).inStock !== false).map(l => {
     const p = find(l.id), lt = lineTotal(p, l.qty); return { id: l.id, name: p.name, unit: p.unit, qty: l.qty, price: avgUnit(p, l.qty), lineTotal: lt, breakdown: isPack(p) ? partsText(p, l.qty) : "" };
   });
