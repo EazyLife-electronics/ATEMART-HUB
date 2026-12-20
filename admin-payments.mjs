@@ -35,7 +35,9 @@ async function recordPayment(id,payment){
   const existing=paymentSnap.docs.map(d=>d.data());
   const due=summary(order,existing).balance;
   if(amount>due)throw new Error("Payment exceeds the outstanding balance of "+money(due)+".");
+  const prior=summary(order,existing), paidTotal=prior.paid+amount, netPaid=prior.net+amount, balance=Math.max(0,prior.total-netPaid);
   tx.set(paymentRef,{amount,method,reference:String(payment.reference||"").trim(),note:String(payment.note||"").trim(),receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:user.uid,recordedByEmail:user.email||""});
+  tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",paymentUpdatedAt:serverTimestamp()});
  });
 }
 async function enhance(card){
