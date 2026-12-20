@@ -1,0 +1,147 @@
+import { auth, db } from "./auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  collection, doc, getDoc, getDocs, onSnapshot, query, orderBy,
+  runTransaction, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const money = n => "₦" + Number(n || 0).toLocaleString("en-NG");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let products = [], inventory = new Map(), movements = [], stopProducts = null, stopInventory = null, stopMovements = null;
+let started = false;
+
+function number(v) { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; }
+function render() {
+  const panel = $("iv");
+  if (!panel) return;
+  const rows = products.map(p => {
+    const v = inventory.get(p.id) || {};
+    return { id:p.id, name:p.name || "Unnamed product", unit:p.unit || "unit", qty:number(v.quantityOnHand), reorder:number(v.reorderLevel), cost:number(v.costPrice), exists:inventory.has(p.id) };
+  });
+  const low = rows.filter(x => x.qty > 0 && x.qty <= x.reorder).length;
+  const zero = rows.filter(x => x.qty <= 0).length;
+  const value = rows.reduce((s,x) => s + x.qty*x.cost, 0);
+  const total = rows.reduce((s,x) => s+x.qty,0);
+  panel.innerHTML =
+    '<div class="two" style="margin-top:14px">' +
+      '<div class="card"><div class="mut">Units on hand</div><h2 style="margin:4px 0">' + total.toLocaleString() + '</h2></div>' +
+      '<div class="card"><div class="mut">Stock cost value</div><h2 style="margin:4px 0">' + money(value) + '</h2></div>' +
+      '<div class="card"><div class="mut">Low stock</div><h2 style="margin:4px 0">' + low + '</h2></div>' +
+      '<div class="card"><div class="mut">Zero stock</div><h2 style="margin:4px 0">' + zero + '</h2></div>' +
+    '</div>' +
+    '<div class="card"><h2 style="margin-top:0">Inventory</h2><p class="mut">Private admin records. Quantities are counted in each product’s existing unit. Public availability remains a separate manual switch.</p>' +
+    '<label for="ivSearch">Find a product</label><input id="ivSearch" type="search" placeholder="Search products…"><div id="ivRows"></div></div>' +
+    '<div class="card"><h2 style="margin-top:0">Recent stock movements</h2><div id="ivMoves" class="mut">Loading…</div></div>';
+  const draw = () => {
+    const q = ($("ivSearch")?.value || "").trim().toLowerCase();
+    const filtered = rows.filter(x => (x.name+" "+x.unit).toLowerCase().includes(q));
+    $("ivRows").innerHTML = filtered.map(x =>
+      '<div class="card" style="margin:10px 0;padding:10px"><div class="item"><strong>'+esc(x.name)+'</strong><span class="bdg '+(x.qty<=0?'bad':x.qty<=x.reorder?'warn':'ok')+'">'+(x.qty<=0?'ZERO':x.qty<=x.reorder?'LOW':'OK')+'</span></div>' +
+      '<div class="mut">On hand: <strong>'+x.qty+' '+esc(x.unit)+'</strong></div>' +
+      '<div class="two"><div><label>Reorder level</label><input data-reorder type="number" min="0" step="1" value="'+x.reorder+'"></div><div><label>Cost price per '+esc(x.unit)+' (₦)</label><input data-cost type="number" min="0" step="0.01" value="'+(x.cost||'')+'"></div></div>' +
+      '<div class="acts"><button type="button" data-save="'+esc(x.id)+'" class="sec">Save settings</button><button type="button" data-in="'+esc(x.id)+'">Stock in +</button><button type="button" data-out="'+esc(x.id)+'" class="del">Stock out −</button></div></div>'
+    ).join("") || '<p class="mut">No matching products.</p>';
+    $("ivRows").querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
+      const row=b.closest(".card"), id=b.dataset.save;
+      try { await saveSettings(id,row.querySelector("[data-reorder]").value,row.querySelector("[data-cost]").value); toast("Inventory settings saved"); }
+      catch(e) { alert(e.message); }
+    });
+    $("ivRows").querySelectorAll("[data-in]").forEach(b => b.onclick = () => adjust(b.dataset.in,1));
+    $("ivRows").querySelectorAll("[data-out]").forEach(b => b.onclick = () => adjust(b.dataset.out,-1));
+  };
+  $("ivSearch").addEventListener("input",draw); draw();
+  $("ivMoves").innerHTML = movements.slice(0,30).map(m =>
+    '<div class="mq"><strong>'+(Number(m.quantity)>0?'+':'')+Number(m.quantity)+'</strong><span>'+esc(m.productName||"Product")+'</span><span class="mut">'+esc(m.reason||m.type||"Adjustment")+' · '+esc(m.reference||m.orderId||"")+'</span><span class="mut">'+Number(m.newQty||0)+' now</span></div>'
+  ).join("") || '<p class="mut">No stock movements recorded yet.</p>';
+}
+function toast(message) {
+  const el=$("toast"); if(!el)return; el.textContent=message; el.hidden=false;
+  clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.hidden=true,2600);
+}
+async function saveSettings(id,reorder,cost) {
+  const p=products.find(x=>x.id===id); if(!p)throw new Error("Product no longer exists.");
+  const ref=doc(db,"inventory",id);
+  await runTransaction(db,async tx=>{
+    const snap=await tx.get(ref), old=snap.exists()?snap.data():{};
+    tx.set(ref,{productId:id,productName:p.name||"",unit:p.unit||"unit",quantityOnHand:number(old.quantityOnHand),reorderLevel:number(reorder),costPrice:number(cost),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+  });
+}
+async function adjust(id,direction) {
+  const p=products.find(x=>x.id===id); if(!p)return;
+  const label=direction>0?"Stock received":"Stock removed";
+  const raw=prompt(label+" — "+p.name+"\nQuantity in "+(p.unit||"unit")+":");
+  if(raw===null)return;
+  const qty=Number(raw); if(!Number.isInteger(qty)||qty<=0){alert("Enter a positive whole number.");return;}
+  const reason=prompt("Reason (purchase, damaged goods, correction, etc.):")||"Manual adjustment";
+  const reference=prompt("Supplier invoice / reference (optional):")||"";
+  const invRef=doc(db,"inventory",id), moveRef=doc(collection(db,"inventoryMovements"));
+  try {
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(invRef), old=snap.exists()?snap.data():{};
+      const before=number(old.quantityOnHand), delta=direction*qty, after=before+delta;
+      if(after<0)throw new Error("Insufficient stock. Current quantity is "+before+".");
+      tx.set(invRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",quantityOnHand:after,reorderLevel:number(old.reorderLevel),costPrice:number(old.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+    });
+    toast("Stock updated"); 
+  } catch(e) { alert(e.message||"Could not update stock."); }
+}
+export async function updateOrderStatusWithInventory(orderId,newStatus) {
+  const orderRef=doc(db,"orders",orderId), trackingRef=doc(db,"orderTracking",orderId);
+  await runTransaction(db,async tx=>{
+    const orderSnap=await tx.get(orderRef);
+    if(!orderSnap.exists())throw new Error("Order no longer exists.");
+    const order=orderSnap.data(), oldStatus=String(order.status||"").toLowerCase(), next=String(newStatus||"").toLowerCase();
+    if(!["new","confirmed","dispatched","delivered","cancelled"].includes(next))throw new Error("Invalid order status.");
+    if(oldStatus===next)return;
+    if(oldStatus==="cancelled" && next!=="cancelled")throw new Error("A cancelled order cannot be reopened. Create a new order instead.");
+    const trackingSnap=await tx.get(trackingRef);
+    if(!trackingSnap.exists())throw new Error("Order tracking record is missing; status was not changed.");
+    const items=Array.isArray(order.items)?order.items:[];
+    const grouped=new Map();
+    for(const item of items){
+      const id=String(item.id||"");
+      const qty=Number(item.qty);
+      if(!id || !Number.isInteger(qty) || qty<=0)throw new Error("Order item is missing a valid product ID or quantity. Stock was not changed.");
+      grouped.set(id,(grouped.get(id)||0)+qty);
+    }
+    const deduct=["confirmed","dispatched","delivered"].includes(next) && !["confirmed","dispatched","delivered"].includes(oldStatus) && order.inventoryApplied!==true;
+    const restore=next==="cancelled" && order.inventoryApplied===true && order.inventoryReturned!==true;
+    const changes=[];
+    if(deduct||restore){
+      for(const [id,qty] of grouped){
+        const ref=doc(db,"inventory",id), snap=await tx.get(ref), data=snap.exists()?snap.data():{};
+        const before=number(data.quantityOnHand), delta=deduct?-qty:qty, after=before+delta;
+        if(after<0)throw new Error("Insufficient stock for "+(items.find(i=>i.id===id)?.name||id)+". Available: "+before+", required: "+qty+". No stock or order status was changed.");
+        changes.push({id,ref,data,before,delta,after,qty});
+      }
+    }
+    for(const c of changes){
+      const p=products.find(x=>x.id===c.id);
+      tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:number(c.data.reorderLevel),costPrice:number(c.data.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      const movement=doc(collection(db,"inventoryMovements"));
+      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":"Approved order cancelled; stock restored",reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+    }
+    tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp()}:{}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
+    tx.update(trackingRef,{status:next});
+  });
+}
+onAuthStateChanged(auth, user => {
+  if (!user) {
+    if (stopProducts) stopProducts();
+    if (stopInventory) stopInventory();
+    if (stopMovements) stopMovements();
+    stopProducts = stopInventory = stopMovements = null;
+    products = []; inventory = new Map(); movements = []; started = false;
+    const panel = $("iv"); if (panel) panel.innerHTML = "";
+  }
+});
+export function initInventory() {
+  if(started)return;
+  started=true;
+  if(stopProducts)stopProducts(); if(stopInventory)stopInventory(); if(stopMovements)stopMovements();
+  stopProducts=onSnapshot(query(collection(db,"products"),orderBy("name")),s=>{products=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{const p=$("iv");if(p)p.innerHTML='<div class="card err">Could not load products: '+esc(e.message)+'</div>';});
+  stopInventory=onSnapshot(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));render();},e=>{const p=$("iv");if(p)p.innerHTML='<div class="card err">Could not load private inventory: '+esc(e.message)+'</div>';});
+  stopMovements=onSnapshot(query(collection(db,"inventoryMovements"),orderBy("createdAt","desc")),s=>{movements=s.docs.map(d=>d.data());render();},e=>{const el=$("ivMoves");if(el)el.textContent="Could not load movements: "+e.message;});
+}
