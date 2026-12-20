@@ -22,6 +22,9 @@ service cloud.firestore {
         && staffRec().status == 'approved'
         && staffRec().role == role;
     }
+    function canDeliver() {
+      return isStaffRole('delivery') || isStaffRole('salesman');
+    }
     function cleanStr(v, n) {
       return v is string && v.size() > 0 && v.size() <= n;
     }
@@ -92,12 +95,12 @@ service cloud.firestore {
 
     match /orders/{orderId} {
       // Full customer and delivery details are private to the owner and admins.
-      allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (isStaffRole('delivery') && resource.data.get('deliveryUid', null) == request.auth.uid);
-      allow list: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (isStaffRole('delivery') && resource.data.get('deliveryUid', null) == request.auth.uid);
+      allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (canDeliver() && resource.data.get('deliveryUid', null) == request.auth.uid);
+      allow list: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (canDeliver() && resource.data.get('deliveryUid', null) == request.auth.uid);
       // Salesmen may list only their own sales, using a query constrained by salesmanId.
       allow list: if isStaffRole('salesman') && resource.data.get('salesmanId', null) == request.auth.uid;
 
-      allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email','createdByUid','salesmanId','salesmanName','clientId','clientShopName'])
+      allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email','createdByUid','salesmanId','salesmanName','clientId','clientShopName','deliveryUid','deliveryName','deliveryStatus','deliveryAssignedAt'])
         && request.resource.data.keys().hasAll(['name','phone','address','items','total','status','createdAt','trackingCode'])
         && orderId.matches('AT-[A-Z0-9]{8,10}')
         && request.resource.data.trackingCode == orderId
@@ -134,10 +137,16 @@ service cloud.firestore {
           && request.resource.data.name == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.name
           && request.resource.data.phone == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.phone
           && request.resource.data.address == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.address))
+        && (!('deliveryUid' in request.resource.data) || ('clientId' in request.resource.data
+          && isStaffRole('salesman')
+          && request.resource.data.deliveryUid == request.auth.uid
+          && request.resource.data.deliveryName == staffRec().name
+          && request.resource.data.deliveryStatus == 'assigned'
+          && request.resource.data.deliveryAssignedAt == request.time))
         && hasMatchingTracking(orderId);
 
       allow update: if isAdmin()
-        || (isStaffRole('delivery')
+        || (canDeliver()
           && resource.data.get('deliveryUid', null) == request.auth.uid
           && resource.data.status == 'dispatched'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','deliveryStatus','deliveryNote','deliveredAt','deliveryUpdatedAt'])
@@ -180,7 +189,7 @@ service cloud.firestore {
         && hasMatchingPrivateOrder(trackingCode);
 
       allow update: if isAdmin()
-        || (isStaffRole('delivery')
+        || (canDeliver()
           && getAfter(/databases/$(database)/documents/orders/$(trackingCode)).data.deliveryUid == request.auth.uid
           && getAfter(/databases/$(database)/documents/orders/$(trackingCode)).data.status == 'delivered'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])

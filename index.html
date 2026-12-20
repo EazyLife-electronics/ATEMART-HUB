@@ -807,7 +807,14 @@ async function placeOrder(lines, c, ui, note) {
   const order = { name: c.name, phone: c.phone, address: c.address, items, total, status: "new", trackingCode: code, createdAt: serverTimestamp() };
   if (staffSale && user) {
     order.createdByUid = user.uid; order.salesmanId = user.uid; order.salesmanName = sellerName;
-    if (sellerClient) { order.clientId = sellerClient.id; order.clientShopName = sellerClient.shopName; }
+    if (sellerClient) {
+      order.clientId = sellerClient.id; order.clientShopName = sellerClient.shopName;
+      // A salesman's own registered customer is automatically assigned back to that salesman for delivery.
+      if (isSalesman) {
+        order.deliveryUid = user.uid; order.deliveryName = sellerName;
+        order.deliveryStatus = "assigned"; order.deliveryAssignedAt = serverTimestamp();
+      }
+    }
   } else if (user) { order.uid = user.uid; order.email = user.email; }
   ui.btn.disabled = true; ui.msg.textContent = "Placing your order…";
   try {
