@@ -819,7 +819,7 @@ const drawer = o => {
 async function loadPaymentAccounts() {
   try {
     const snap = await getDoc(doc(db, "publicSettings", "paymentAccounts"));
-    paymentAccounts = snap.exists() && Array.isArray(snap.data().accounts) ? snap.data().accounts.filter(a => a && a.active && a.bankName && a.accountName && a.accountNumber) : [];
+    paymentAccounts = snap.exists() && Array.isArray(snap.data().accounts) ? snap.data().accounts.filter(a => a && a.active && a.bankName && a.accountName && a.accountNumber).sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault)) : [];
   } catch (e) { paymentAccounts = []; console.warn("Could not load public payment accounts", e); }
   ["cart", "qo"].forEach(prefix => {
     const select = $(prefix + "PayAccount"); if (!select) return;
