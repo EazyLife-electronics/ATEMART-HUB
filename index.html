@@ -259,6 +259,8 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <div class="hint">Tick the items you want to order now. Unticked items stay in your cart for later. Cart prices follow today’s price list, so totals can change. Delivery fee is confirmed on WhatsApp after you order.</div>
 <div class="hint" id="gh"></div>
 <div class="hint" id="cartSale" hidden><label for="cartClient">Selling as staff · Select an approved customer (optional for walk-in sales)</label><select id="cartClient" style="width:100%;margin-top:5px"><option value="">Walk-in / enter customer details</option></select></div>
+<div class="hint"><label for="cartPayMethod">Payment method</label><select id="cartPayMethod"><option value="bank_transfer">Bank transfer (recommended)</option><option value="arrange">Arrange another payment method with ÀtẹMart</option></select></div>
+<div class="hint" id="cartBankChoice"><label for="cartPayAccount">Transfer to</label><select id="cartPayAccount" style="width:100%;margin-top:5px"><option value="">Loading bank accounts…</option></select></div>
 <input id="nm" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="ph" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
 <textarea id="ad" rows="2" placeholder="Delivery address in Ibadan" aria-label="Delivery address"></textarea>
@@ -286,6 +288,8 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <div class="tot"><span>Total</span><span id="qoTot">₦0</span></div>
 <div class="hint" style="margin-top:6px">This is a separate order. Your cart is not changed. Delivery fee is confirmed on WhatsApp.</div>
 <div class="hint" id="qoSale" hidden><label for="qoClient">Selling as staff · Select an approved customer (optional for walk-in sales)</label><select id="qoClient" style="width:100%;margin-top:5px"><option value="">Walk-in / enter customer details</option></select></div>
+<div class="hint"><label for="qoPayMethod">Payment method</label><select id="qoPayMethod"><option value="bank_transfer">Bank transfer (recommended)</option><option value="arrange">Arrange another payment method with ÀtẹMart</option></select></div>
+<div class="hint" id="qoBankChoice"><label for="qoPayAccount">Transfer to</label><select id="qoPayAccount" style="width:100%;margin-top:5px"><option value="">Loading bank accounts…</option></select></div>
 <div class="df" style="padding:12px 0 0;border:0">
 <input id="qn" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="qp" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
@@ -301,7 +305,10 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <p>Save this tracking code. You can use it to check your order any time.</p>
 <div class="code" id="doneCode"></div>
 <p class="mut" id="doneNote"></p>
-<p class="mut">Send the order to us on WhatsApp so we can confirm stock, delivery fee and payment.</p>
+<p class="mut">Your order is saved. If you selected bank transfer, use the official account details below and send your transfer receipt to us on WhatsApp, or send the payment reference by SMS.</p>
+<div id="doneBankDetails" class="card" hidden></div>
+<a class="cta alt" id="donePayWa" target="_blank" rel="noopener" style="display:block;margin-bottom:8px" hidden>Send transfer receipt on WhatsApp</a>
+<a class="cta alt" id="donePaySms" style="display:block;margin-bottom:8px" hidden>Send payment reference by SMS</a>
 <button class="cta alt" id="doneCopy" style="width:100%;margin-bottom:8px">Copy tracking code</button>
 <a class="cta alt" id="doneCustWa" target="_blank" rel="noopener" style="display:block;margin-bottom:8px" hidden>Send to customer on WhatsApp</a>
 <a class="cta alt" id="doneCustSms" style="display:block;margin-bottom:8px" hidden>Send to customer by SMS</a>
@@ -315,7 +322,7 @@ import { fold, buildProductIndex, searchProducts, suggestProducts } from "./sear
 import { WHATSAPP } from "./firebase-config.js";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221b";
 
-let P = [], cart = {}, cat = "All", term = "", user = null;
+let P = [], cart = {}, cat = "All", term = "", user = null, paymentAccounts = [];
 let isAdmin = false, isSalesman = false, staffSale = false, sellerName = "", staffClients = [], selectedClient = null;
 let unsel = new Set();                                  // cart lines ticked off: kept for later, not ordered now
 let saved = { name: "", phone: "", address: "" };       // remembered name, phone and delivery address
@@ -809,8 +816,30 @@ const drawer = o => {
   else if (drawerFocus && drawerFocus.focus) { drawerFocus.focus(); drawerFocus = null; }
 };
 
+async function loadPaymentAccounts() {
+  try {
+    const snap = await getDoc(doc(db, "publicSettings", "paymentAccounts"));
+    paymentAccounts = snap.exists() && Array.isArray(snap.data().accounts) ? snap.data().accounts.filter(a => a && a.active && a.bankName && a.accountName && a.accountNumber) : [];
+  } catch (e) { paymentAccounts = []; console.warn("Could not load public payment accounts", e); }
+  ["cart", "qo"].forEach(prefix => {
+    const select = $(prefix + "PayAccount"); if (!select) return;
+    select.innerHTML = paymentAccounts.length ? paymentAccounts.map(a => `<option value="${esc(a.id)}">${esc(a.label || a.bankName)} · ${esc(a.accountName)}</option>`).join("") : '<option value="">Bank transfer details are not available yet</option>';
+    $(prefix + "BankChoice").hidden = $(prefix + "PayMethod").value !== "bank_transfer";
+    $(prefix + "PayMethod").querySelector('option[value="bank_transfer"]').disabled = !paymentAccounts.length;
+  });
+}
+function readPaymentChoice(prefix) {
+  const method = $(prefix + "PayMethod").value;
+  if (method !== "bank_transfer") return { method: "arrange" };
+  const account = paymentAccounts.find(a => a.id === $(prefix + "PayAccount").value) || paymentAccounts[0];
+  if (!account) { const msg = prefix === "cart" ? $("msg") : $("qoMsg"); msg.textContent = "Bank transfer details are unavailable. Choose another payment method or contact us."; return { method: "arrange" }; }
+  return { method: "bank_transfer", account };
+}
+["cart", "qo"].forEach(prefix => $(prefix + "PayMethod").addEventListener("change", () => { $(prefix + "BankChoice").hidden = $(prefix + "PayMethod").value !== "bank_transfer"; }));
+loadPaymentAccounts();
+
 /* ---------- Placing orders (cart and Order now share this) ---------- */
-async function placeOrder(lines, c, ui, note) {
+async function placeOrder(lines, c, ui, note, paymentChoice = { method: "arrange" }) {
   const sellerClient = staffSale ? selectedClient : null;
   if (sellerClient) c = { name: sellerClient.name, phone: sellerClient.phone, address: sellerClient.address };
   const items = lines.filter(l => find(l.id) && find(l.id).inStock !== false).map(l => {
@@ -820,7 +849,12 @@ async function placeOrder(lines, c, ui, note) {
   if (!c.name || !c.phone || !c.address) { ui.msg.textContent = "Enter your name, phone number and delivery address."; return false; }
   const pd = c.phone.replace(/\D/g, ""); if (pd.length < 10 || pd.length > 13) { ui.msg.textContent = "Enter a valid phone number, e.g. 0803 123 4567."; return false; }
   const total = r2(items.reduce((t, i) => t + i.lineTotal, 0)), code = newCode();
-  const order = { name: c.name, phone: c.phone, address: c.address, items, total, status: "new", trackingCode: code, createdAt: serverTimestamp() };
+  const order = { name: c.name, phone: c.phone, address: c.address, items, total, status: "new", trackingCode: code, createdAt: serverTimestamp(), paymentMethod: paymentChoice.method === "bank_transfer" ? "bank_transfer" : "arrange" };
+  if (paymentChoice.method === "bank_transfer" && paymentChoice.account) {
+    const a = paymentChoice.account;
+    order.paymentAccountId = a.id;
+    order.paymentAccountSnapshot = { bankName: a.bankName, accountName: a.accountName, accountNumber: a.accountNumber, label: a.label || "" };
+  }
   if (staffSale && user) {
     order.createdByUid = user.uid; order.salesmanId = user.uid; order.salesmanName = sellerName;
     if (sellerClient) {
@@ -841,9 +875,18 @@ async function placeOrder(lines, c, ui, note) {
   } catch (err) { ui.msg.textContent = err && err.code === "permission-denied" && sellerClient ? "This customer can no longer be ordered for (blocked or removed). Reload the page and choose another customer." : "Order could not be saved. Check your connection and try again."; ui.btn.disabled = false; return false; }
   ui.msg.textContent = ""; ui.btn.disabled = false;
   if (!staffSale) remember(c); addCode(code, total); $("doneCopy").textContent = "Copy tracking code";
-  const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => i.breakdown ? `• ${i.name}: ${i.breakdown} = ${nf(i.lineTotal)}` : `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${c.name}\nPhone: ${c.phone}\nAddress: ${c.address}`;
+  const account = paymentChoice.method === "bank_transfer" ? paymentChoice.account : null;
+  const paymentInfo = account ? `\n\nTRANSFER DETAILS\nBank: ${account.bankName}\nAccount name: ${account.accountName}\nAccount number: ${account.accountNumber}\nAmount: ${nf(total)}\nNarration/reference: ${code}\nPlease send your transfer receipt on this WhatsApp chat, or send the reference by SMS. Payment is confirmed only after ÀtẹMart verifies the credit.` : `\n\nPayment: Please contact ÀtẹMart to arrange your preferred payment method.`;
+  const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => i.breakdown ? `• ${i.name}: ${i.breakdown} = ${nf(i.lineTotal)}` : `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${c.name}\nPhone: ${c.phone}\nAddress: ${c.address}` + paymentInfo;
   $("doneCode").textContent = code; $("doneNote").textContent = note;
   $("doneWa").href = waLink(text); $("doneWa").hidden = /X/.test(WHATSAPP);
+  const bankBox = $("doneBankDetails"), payWa = $("donePayWa"), paySms = $("donePaySms");
+  if (account) {
+    bankBox.hidden = false; bankBox.innerHTML = `<strong>ÀtẹMart official transfer account</strong><p><b>${esc(account.label || account.bankName)}</b><br>Bank: ${esc(account.bankName)}<br>Account name: ${esc(account.accountName)}<br><span class="code">${esc(account.accountNumber)}</span><br>Amount: <strong>${nf(total)}</strong><br>Reference: <strong>${esc(code)}</strong></p><p class="hint">Only transfer to the account shown here. Your order is not marked paid until we verify the credit.</p>`;
+    const receiptText = `Hello ÀtẹMart, I have made a bank transfer for order ${code}. Amount: ${nf(total)}. Bank: ${account.bankName}. Account name: ${account.accountName}. Account number: ${account.accountNumber}. My name: ${c.name}. Payment reference: ${code}. I will attach my transfer receipt.`;
+    payWa.href = waLink(receiptText); payWa.hidden = /X/.test(WHATSAPP);
+    paySms.href = smsUrl(WHATSAPP, `ÀtẹMart order ${code}: transfer ${nf(total)} to ${account.bankName}, ${account.accountName}, ${account.accountNumber}. Name: ${c.name}. Reply with transfer reference. Receipt images must be sent on WhatsApp.`); paySms.hidden = /X/.test(WHATSAPP);
+  } else { bankBox.hidden = true; payWa.hidden = true; paySms.hidden = true; }
   // A salesman or admin who sold on a customer's behalf can send the order straight to that customer.
   const toCustomer = sellerClient ? { name: sellerClient.name, trackingCode: code, items, total } : null;
   ["doneCustWa", "doneCustSms"].forEach(id => { $(id).hidden = !toCustomer; });
@@ -856,8 +899,9 @@ const readContact = ids => ({ name: $(ids[0]).value.trim(), phone: $(ids[1]).val
 async function sendCart() {
   const sel = selIds();
   if (!sel.length) { $("msg").textContent = "Tick at least one item to order."; return; }
+  if ($("cartPayMethod").value === "bank_transfer" && !paymentAccounts.length) { $("msg").textContent = "Bank transfer details are unavailable. Choose another payment method."; return; }
   const ok = await placeOrder(sel.map(id => ({ id, qty: cart[id] })), readContact(FORMS[0]), { btn: $("send"), msg: $("msg") },
-    "Only the items you ticked were ordered. Anything else is still saved in your cart.");
+    "Only the items you ticked were ordered. Anything else is still saved in your cart.", readPaymentChoice("cart"));
   if (ok) { sel.forEach(id => { delete cart[id]; unsel.delete(id); }); saveSel(); drawer(false); draw(); }
 }
 
@@ -878,7 +922,8 @@ function openQo(id, qty) {
 }
 $("qoQty").addEventListener("input", () => { if (qoId) paintQo(); });
 async function sendQo() {
-  const ok = await placeOrder([{ id: qoId, qty: qoQty() }], readContact(FORMS[1]), { btn: $("qoGo"), msg: $("qoMsg") }, "Your cart was not changed.");
+  if ($("qoPayMethod").value === "bank_transfer" && !paymentAccounts.length) { $("qoMsg").textContent = "Bank transfer details are unavailable. Choose another payment method."; return; }
+  const ok = await placeOrder([{ id: qoId, qty: qoQty() }], readContact(FORMS[1]), { btn: $("qoGo"), msg: $("qoMsg") }, "Your cart was not changed.", readPaymentChoice("qo"));
   if (ok) { $("qoDlg").close(); if ($("pdpDlg").open) $("pdpDlg").close(); }
 }
 
