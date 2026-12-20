@@ -23,6 +23,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.webkit.CookieManager
 
 class MainActivity : ComponentActivity() {
@@ -155,7 +157,13 @@ class MainActivity : ComponentActivity() {
         }
         frame.addView(webView)
         frame.addView(progress)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         setContentView(frame)
+        ViewCompat.requestApplyInsets(frame)
 
         if (savedInstanceState == null) {
             webView.loadUrl(HOME_URL)
