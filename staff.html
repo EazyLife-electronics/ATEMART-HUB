@@ -68,6 +68,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </section>
 
 <section id="app" hidden>
+<div id="salesDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My performance</h2><p class="mut">Your sales and customer activity will appear here.</p></div>
 <div class="item" style="margin-top:16px"><h2 style="margin:0">My customers</h2><button id="addNew" type="button">+ Add customer</button></div>
 
 <form id="cf" class="card" style="margin-top:12px" hidden novalidate>
@@ -88,6 +89,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </section>
 
 <section id="deliveryApp" hidden>
+<div id="deliveryDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My delivery performance</h2><p class="mut">Your delivery activity will appear here.</p></div>
 <h2>My deliveries</h2>
 <p class="mut">Orders assigned to you appear here. Contact the customer, deliver the order, then update its delivery status.</p>
 <div id="deliveryList"></div>
@@ -107,12 +109,12 @@ import { fold } from "./search.js?v=20261220s";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, deliveryOrders = [], editId = null, busy = false;
+let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, deliveryOrders = [], salesOrders = [], editId = null, busy = false;
 
 const show = id => ["login", "gate", "reqSec", "app", "deliveryApp"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
-const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } deliveryOrders = []; };
+const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } deliveryOrders = []; salesOrders = []; };
 
 // Phone numbers are stored as 234 + 10 digits, e.g. 2348031234567. Returns null when it cannot be a Nigerian number.
 function normPhone(raw) {
@@ -161,12 +163,40 @@ async function check(u) {
     return;
   }
   if (me.status !== "approved") { gate("This staff account is not active. Please contact the admin.", '<button class="sec" data-so="1">Sign out</button>'); return; }
-  if (me.role === "salesman") { show("app"); watchClients(); return; }
+  if (me.role === "salesman") { show("app"); watchClients(); watchSalesPerformance(); return; }
   if (me.role === "delivery") { show("deliveryApp"); watchMyDeliveries(); return; }
   gate("This staff role does not have a page yet. Contact the admin.", '<button class="sec" data-so="1">Sign out</button>');
 }
 
 /* ---- delivery staff work queue ---- */
+function watchSalesPerformance() {
+  if (unsubSales) { unsubSales(); unsubSales = null; }
+  unsubSales = onSnapshot(query(collection(db, "orders"), where("salesmanId", "==", current.uid)), snap => {
+    salesOrders = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+    renderSalesPerformance();
+  }, err => { $("salesDash").innerHTML = '<h2>My performance</h2><p class="err">Could not load your sales report. Ask the admin to publish the latest Firestore rules. '+esc(err.message)+'</p>'; });
+}
+function dateOf(v) { if(!v)return null; const d=typeof v.toDate==="function"?v.toDate():new Date(v); return Number.isNaN(d.getTime())?null:d; }
+function renderSalesPerformance() {
+  const el=$("salesDash"); if(!el)return;
+  const approved=salesOrders.filter(o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase()));
+  const now=new Date(), dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()), weekStart=new Date(dayStart); weekStart.setDate(weekStart.getDate()-6);
+  const today=approved.filter(o=>{const d=dateOf(o.createdAt);return d&&d>=dayStart;});
+  const week=approved.filter(o=>{const d=dateOf(o.createdAt);return d&&d>=weekStart;});
+  const month=approved.filter(o=>{const d=dateOf(o.createdAt);return d&&d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  const sum=a=>a.reduce((n,o)=>n+(Number(o.total)||0),0);
+  const pending=salesOrders.filter(o=>o.status==="new").length;
+  const paid=approved.reduce((n,o)=>n+Math.max(0,Number(o.paymentTotal)||0),0);
+  const outstanding=approved.reduce((n,o)=>n+Math.max(0,(Number(o.total)||0)-(Number(o.paymentTotal)||0)),0);
+  const customers=new Set(salesOrders.map(o=>o.clientId).filter(Boolean)).size;
+  const top=new Map(); approved.forEach(o=>(o.items||[]).forEach(i=>{const k=i.id||i.name||"product",r=top.get(k)||{name:i.name||"Product",qty:0,sales:0};r.qty+=Number(i.qty)||0;r.sales+=Number(i.lineTotal)||((Number(i.qty)||0)*(Number(i.price)||0));top.set(k,r);}));
+  const best=[...top.values()].sort((a,b)=>b.qty-a.qty).slice(0,5);
+  const money=n=>"₦"+Number(n||0).toLocaleString("en-NG");
+  el.innerHTML='<div class="item"><h2 style="margin:0">My performance</h2><span class="bdg ok">Private to you</span></div><div class="mut">Approved sales only · Live figures</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px">'+[
+    ["Sales today",money(sum(today))],["Sales this week",money(sum(week))],["Sales this month",money(sum(month))],["Approved orders",approved.length],["Awaiting approval",pending],["Payments recorded",money(paid)],["Outstanding",money(outstanding)],["Customers served",customers]
+  ].map(x=>'<div class="card" style="margin:0"><div class="mut">'+x[0]+'</div><strong style="font-size:20px">'+x[1]+'</strong></div>').join("")+'</div><h3 style="margin:18px 0 6px">Best-selling products</h3>'+
+  (best.length?best.map((x,i)=>'<div class="item" style="padding:6px 0;border-top:1px solid var(--line)"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' sold · '+money(x.sales)+'</span></div>').join(""):'<p class="mut">Your product performance will appear after approved sales.</p>');
+}
 function watchMyDeliveries() {
   if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; }
   unsubDelivery = onSnapshot(query(collection(db, "orders"), where("deliveryUid", "==", current.uid)), snap => {
@@ -176,6 +206,13 @@ function watchMyDeliveries() {
 }
 function renderDeliveries() {
   const active = deliveryOrders.filter(o => o.status !== "cancelled");
+  const completed=deliveryOrders.filter(o=>o.status==="delivered"||o.status==="returned").length;
+  const failed=deliveryOrders.filter(o=>o.deliveryStatus==="failed").length;
+  const dispatched=deliveryOrders.filter(o=>o.status==="dispatched").length;
+  const success=deliveryOrders.length?Math.round(completed/deliveryOrders.length*100):0;
+  $("deliveryDash").innerHTML='<h2 style="margin-top:0">My delivery performance</h2><div class="mut">Only deliveries assigned to your account</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px">'+[
+    ["Assigned deliveries",deliveryOrders.length],["Awaiting completion",dispatched],["Completed",completed],["Reported issues",failed],["Delivery completion",success+"%"]
+  ].map(x=>'<div class="card" style="margin:0"><div class="mut">'+x[0]+'</div><strong style="font-size:20px">'+x[1]+'</strong></div>').join("")+'</div>';
   $("deliveryList").innerHTML = !active.length ? '<div class="card"><p class="mut">No deliveries have been assigned to you yet.</p></div>' : active.map(o => {
     const code=o.trackingCode||o.id, done=o.status==="delivered"||o.status==="returned", waiting=o.status!=="dispatched"&&!done;
     const items=(o.items||[]).map(i=>Number(i.qty||0)+" × "+esc(i.name||"Product")).join("<br>");
