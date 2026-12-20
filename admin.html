@@ -764,7 +764,7 @@ $("bdGo").onclick = async () => {
 };
 
 /* ---------- Orders (live: new orders appear without refreshing) ---------- */
-const STATUSES = [["new", "New"], ["confirmed", "Confirmed"], ["dispatched", "Out for delivery"], ["delivered", "Delivered"], ["cancelled", "Cancelled"]];
+const STATUSES = [["new", "New"], ["confirmed", "Confirmed"], ["dispatched", "Out for delivery"], ["delivered", "Delivered"], ["returned", "Returned"], ["cancelled", "Cancelled"]];
 const SLABEL = Object.fromEntries(STATUSES);
 const BASE_TITLE = document.title;
 let sfilter = "all", unsubOrders = null;
