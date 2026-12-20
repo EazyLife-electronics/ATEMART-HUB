@@ -750,7 +750,7 @@ function renderOrders() {
     const opts = SLABEL[o.status] ? STATUSES : [...STATUSES, [o.status, o.status]];
     return `<div class="card"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-<div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : " · guest"}</div>
+<div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : (o.createdByUid ? " · staff sale" : " · guest")}${o.clientShopName ? " · Shop: " + esc(o.clientShopName) : ""}${o.salesmanName ? " · Sold by: " + esc(o.salesmanName) : ""}</div>
 <div>${(o.items || []).map(i => (i.breakdown ? `${esc(i.name)}: ${esc(i.breakdown)} = ${nf(i.lineTotal)}` : `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`)).join("<br>")}</div>
 <div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a></div></div>`;
   }).join("");
