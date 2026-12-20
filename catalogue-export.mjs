@@ -4,15 +4,15 @@
 const money = n => Number(n || 0).toLocaleString("en-NG", {maximumFractionDigits:2});
 const tiersOf = p => (Array.isArray(p.tiers) ? p.tiers : []).slice().sort((a,b)=>Number(a.min)-Number(b.min));
 const imageOf = p => (Array.isArray(p.images) && p.images[0]) || p.imageUrl || "";
-const plainText = s => String(s ?? "").replace(/\\p{Extended_Pictographic}/gu,"").replace(/[\\uFE0E\\uFE0F\\u200D]/g,"").trim();
+const plainText = s => String(s ?? "").replace(/\p{Extended_Pictographic}/gu,"").replace(/[\uFE0E\uFE0F\u200D]/g,"").trim();
 
 export function catalogueRows(products) {
   const rows=[];
   for (const p of products || []) {
     for (const t of tiersOf(p)) rows.push({
-      Product: p.name || "",
-      Category: p.category || "",
-      Unit: p.unit || "",
+      Product: plainText(p.name),
+      Category: plainText(p.category),
+      Unit: plainText(p.unit),
       "Minimum quantity": Number(t.min)||1,
       "Selling price (NGN)": Number(t.price)||0,
       "Pricing basis": p.pricingMode === "pack" ? "Pack price" : "Unit price",
