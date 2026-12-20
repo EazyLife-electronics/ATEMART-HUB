@@ -25,7 +25,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 .brand{display:flex;align-items:center;gap:8px;text-decoration:none;font:800 20px 'Bricolage Grotesque',sans-serif;color:var(--g)}
 .brand img{width:32px;height:32px}
 .brand b{color:var(--o)}
-.search{flex:1;min-width:60px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.sw{flex:1;min-width:60px;position:relative}
+.search{width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
 .cartbtn{background:var(--g);color:var(--on);border:0;border-radius:10px;padding:10px 14px;font-weight:700;white-space:nowrap}
 .acct{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 12px;font-weight:600;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 .hero{background:var(--g2);color:#fff;position:relative;overflow:hidden}
@@ -110,7 +111,7 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 /* ---- homepage polish ---- */
 main{scroll-margin-top:70px}#shop,#track{scroll-margin-top:70px}
 body:has(dialog[open]){overflow:hidden}
-@media(max-width:560px){.bar{flex-wrap:wrap}.brand{order:1}.acct{order:2;margin-left:auto}.cartbtn{order:3}.search{order:4;flex:1 0 100%}.hero .in{padding:32px 16px 30px}}
+@media(max-width:560px){.bar{flex-wrap:wrap}.brand{order:1}.acct{order:2;margin-left:auto}.cartbtn{order:3}.sw{order:4;flex:1 0 100%}.hero .in{padding:32px 16px 30px}}
 .cta-row{display:flex;gap:10px;flex-wrap:wrap}
 .cta.ghost{background:transparent;border:2px solid rgba(255,255,255,.55);padding:10px 18px}
 .perks{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:22px 0 0;font-size:14px;color:#d6e8d3}
@@ -149,12 +150,27 @@ body:has(dialog[open]){overflow:hidden}
 .step.wide{grid-template-columns:42px 62px 42px;flex:none;background:var(--card)}
 .step input{width:100%;min-width:0;height:40px;border:0;background:transparent;text-align:center;font:700 16px Figtree,sans-serif;color:var(--ink);padding:0;-moz-appearance:textfield}
 .step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+/* ---- smart search ---- */
+#sug{position:absolute;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.18);max-height:min(60vh,420px);overflow:auto;z-index:20}
+#sug[hidden]{display:none}
+.sg{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;cursor:pointer;min-height:44px}
+.sg[aria-selected="true"],.sg:hover{background:var(--tint)}
+.sg .si{width:22px;text-align:center;color:var(--mut);flex:none}
+.sg .sl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg .ss{color:var(--mut);font-size:13px;flex:none}
+.sg .sh{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.sinfo{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-4px 0 12px;font-size:14px}
+.sinfo:empty{display:none}
+.fchip{background:var(--tint);border:1px solid var(--g);color:var(--g);border-radius:999px;padding:2px 10px;font-weight:600;font-size:13px}
+.sinfo .note{color:var(--mut)}
+.empty .cta{margin:6px 0 14px}
 </style>
 </head>
 <body>
 <header><div class="bar">
 <a class="brand" href="./"><img src="logo.svg" alt="" width="32" height="32"><span>ÀTẸ<b>Mart</b></span></a>
-<input id="q" class="search" type="search" placeholder="Search rice, oil, soap…" aria-label="Search products">
+<div class="sw"><input id="q" class="search" type="search" placeholder="Search rice, indomie, soft drinks…" aria-label="Search products" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list"><ul id="sug" role="listbox" aria-label="Search suggestions" hidden></ul></div>
 <button class="acct" id="acct">Sign in</button>
 <button class="cartbtn" id="open">Cart (<span id="n">0</span>)</button>
 </div></header>
@@ -170,6 +186,7 @@ body:has(dialog[open]){overflow:hidden}
 <main id="shop">
 <div class="chips" id="chips"></div>
 <div class="count" id="count" role="status"></div>
+<div class="sinfo" id="sinfo" aria-live="polite"></div>
 <div class="grid" id="grid"><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div><div class="p sk" aria-hidden="true"><div class="ph"></div><div class="l"></div><div class="l s"></div></div></div>
 </main>
 
@@ -219,7 +236,8 @@ Wholesale trade · Business Name No. 10080660
 
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
-import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, orderBy, query, where, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { fold, buildProductIndex, searchProducts, suggestProducts } from "./search.js?v=20261220s";
 import { WHATSAPP } from "./firebase-config.js";
 
 let P = [], cart = {}, cat = "All", term = "", user = null;
@@ -252,6 +270,7 @@ async function load() {
     $("grid").innerHTML = '<p class="empty">We could not load products. Check your connection and refresh.</p>';
     return;
   }
+  idx = buildProductIndex(P);
   chips(); grid(); draw(); route();
 }
 function chips() {
@@ -276,9 +295,62 @@ function syncCards() {
   }
 }
 
+// Search runs on the phone: instant, offline, free. The engine lives in search.js (shared with the admin page).
+let idx = null, lastRes = null;
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+};
+const getRecent = () => store.get("atemart-recent", []);
+function addRecent(t) {
+  t = String(t || "").trim(); if (fold(t).length < 2) return;
+  store.set("atemart-recent", [t, ...getRecent().filter(r => fold(r) !== fold(t))].slice(0, 8));
+}
+// This device remembers which product you picked for a search, and ranks it higher next time.
+function learn(t, id) {
+  const k = fold(t); if (k.length < 2) return;
+  const m = store.get("atemart-learn", {}); (m[k] = m[k] || {})[id] = Math.min(9, (m[k][id] || 0) + 1);
+  const keys = Object.keys(m); if (keys.length > 60) delete m[keys[0]];
+  store.set("atemart-learn", m);
+}
+const boostFor = () => { const m = store.get("atemart-learn", {})[fold(term)] || {}; return p => (m[p.id] || 0) / 3; };
+
+function sinfoHtml(r) {
+  const x = r.parsed || {}, bits = [];
+  if (x.price) bits.push(x.price.min != null && x.price.max != null ? nf(x.price.min) + " – " + nf(x.price.max) : x.price.max != null ? "Under " + nf(x.price.max) : "From " + nf(x.price.min));
+  if (x.sort) bits.push({ price: "Cheapest first", saving: "Biggest savings first", new: "Newest first" }[x.sort]);
+  if (x.inStock) bits.push("In stock only");
+  (x.exclude || []).forEach(w => bits.push("Without " + w));
+  let h = bits.map(b => `<span class="fchip">${esc(b)}</span>`).join("");
+  if (r.corrections && r.corrections.length) h += `<span class="note">Showing results for <b>${esc(r.corrections.map(c => c.to).join(", "))}</b></span>`;
+  if (r.closest) h += `<span class="note">No exact match for “${esc(term.trim())}”. These are the closest.</span>`;
+  return h;
+}
+function emptyHtml(r) {
+  const t = term.trim();
+  if (!t && !(r.parsed && (r.parsed.price || r.parsed.inStock))) return '<p class="empty">No products in this category yet.</p>';
+  const wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hello ÀTẸMART HUB, do you stock: " + (t || "…") + "?");
+  const dym = r.didYouMean ? `<p>Did you mean <button class="lk" data-sq="${esc(r.didYouMean)}">${esc(r.didYouMean)}</button>?</p>` : "";
+  const cats = [...new Set(P.map(p => p.category).filter(Boolean))].slice(0, 8).map(c => `<button class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+  return `<div class="empty"><p><strong>${t ? "No match for “" + esc(t) + "”." : "Nothing matches these filters."}</strong></p>${dym}<p>Try fewer words, or tell us what you need.</p>${t ? `<a class="cta" href="${wa}" target="_blank" rel="noopener">Ask on WhatsApp</a>` : ""}<div class="chips" style="justify-content:center;flex-wrap:wrap;margin:0">${cats}</div></div>`;
+}
+let missTimer = 0; const loggedMiss = new Set();
+function scheduleMiss() {                       // searches that found nothing are logged (anonymously) so the admin can teach the search
+  clearTimeout(missTimer);
+  const r = lastRes, q = fold(term);
+  if (!r || (r.total && !r.closest) || q.length < 3 || q.length > 60 || loggedMiss.has(q)) return;
+  missTimer = setTimeout(async () => {
+    loggedMiss.add(q);
+    try { await setDoc(doc(db, "searchMisses", q.replace(/ /g, "-")), { q, count: increment(1), last: serverTimestamp() }, { merge: true }); } catch (_) {}
+  }, 1800);
+}
+
 function grid() {
-  const l = P.filter(p => (cat === "All" || p.category === cat) && p.name.toLowerCase().includes(term));
-  $("count").textContent = `${l.length} product${l.length === 1 ? "" : "s"}${cat !== "All" || term ? " found" : ""}`;
+  const r = idx ? searchProducts(idx, term, { category: cat, boost: boostFor() }) : { items: P, total: P.length, parsed: {}, corrections: [], closest: false };
+  lastRes = r;
+  const l = r.items, t = term.trim();
+  $("count").textContent = !P.length ? "" : t ? `${l.length} result${l.length === 1 ? "" : "s"} for “${t}”` : `${l.length} product${l.length === 1 ? "" : "s"}${cat !== "All" ? " in " + cat : ""}`;
+  $("sinfo").innerHTML = idx ? sinfoHtml(r) : "";
   $("grid").innerHTML = l.length ? l.map(p => {
     const tiers = p.tiers.map((t, i) => (i ? "<b>" : "") + t.min + "+ " + esc(p.unit) + "s: " + nf(t.price) + (i ? "</b>" : "")).join("<br>");
     const im = imgs(p)[0], out = p.inStock === false;
@@ -288,8 +360,51 @@ function grid() {
     return `<article class="p${out ? " oos" : ""}"><button class="ph plink" data-o="${esc(p.id)}" aria-label="View ${esc(p.name)}">${pic}${tag}</button><h3><button class="plink" data-o="${esc(p.id)}">${esc(p.name)}</button></h3>
 <div class="price">${nf(base)} <span class="mut">per ${esc(p.unit)}</span></div><div class="tiers">${tiers}</div>
 <div class="act" data-act="${esc(p.id)}">${actHtml(p)}</div></article>`;
-  }).join("") : '<p class="empty">No products match. Try another word or category.</p>';
+  }).join("") : emptyHtml(r);
 }
+
+/* ---- search box: suggestions, keyboard, recents ---- */
+const sug = { items: [], i: -1, tap: false };
+const SG_ICON = { recent: "↺", product: "🛒", category: "▦", term: "⌕" };
+function showSug() {
+  if (!idx) return;
+  const list = suggestProducts(idx, $("q").value, { recent: getRecent(), boost: boostFor() });
+  sug.items = list; sug.i = -1;
+  $("sug").innerHTML = list.map((x, n) => `<li class="sg" role="option" id="sg${n}" data-n="${n}" aria-selected="false"><span class="si">${SG_ICON[x.kind]}</span><span class="sl">${x.hint ? esc(x.hint) + " <b>" + esc(x.text) + "</b>?" : esc(x.text)}</span><span class="ss">${x.kind === "category" ? "Category" : esc(x.sub || "")}</span></li>`).join("");
+  $("sug").hidden = !list.length; $("q").setAttribute("aria-expanded", String(!!list.length));
+  $("q").removeAttribute("aria-activedescendant");
+}
+function hideSug() { $("sug").hidden = true; $("q").setAttribute("aria-expanded", "false"); sug.i = -1; }
+function moveSug(d) {
+  const n = sug.items.length; if (!n) return;
+  sug.i = (((sug.i + 1 + d) % (n + 1)) + (n + 1)) % (n + 1) - 1;                   // -1 means "none selected" (typed text)
+  [...$("sug").children].forEach((li, k) => li.setAttribute("aria-selected", String(k === sug.i)));
+  if (sug.i >= 0) { $("q").setAttribute("aria-activedescendant", "sg" + sug.i); $("sug").children[sug.i].scrollIntoView({ block: "nearest" }); } else $("q").removeAttribute("aria-activedescendant");
+}
+function runSearch(text) { $("q").value = text; term = text; if (cat !== "All") { cat = "All"; chips(); } grid(); scheduleMiss(); }
+function pickSug(x) {
+  hideSug();
+  if (x.kind === "product") { const typed = $("q").value; if (fold(typed).length > 1) { addRecent(typed); learn(typed, x.id); } openPdp(x.id); }
+  else if (x.kind === "category") { term = ""; $("q").value = ""; cat = x.text; chips(); grid(); }
+  else { addRecent(x.text); runSearch(x.text); $("q").blur(); }
+}
+$("q").addEventListener("input", e => {
+  const was = term.trim(); term = e.target.value;
+  if (!was && term.trim() && cat !== "All") { cat = "All"; chips(); }     // searching looks in every category
+  grid(); showSug(); scheduleMiss();
+});
+$("q").addEventListener("focus", showSug);
+$("q").addEventListener("blur", () => { if (!sug.tap) hideSug(); });
+$("q").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); if ($("sug").hidden) showSug(); else moveSug(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); moveSug(-1); }
+  else if (e.key === "Escape") hideSug();
+  else if (e.key === "Enter") { e.preventDefault(); if (sug.i >= 0 && sug.items[sug.i]) pickSug(sug.items[sug.i]); else { addRecent(term); hideSug(); $("q").blur(); } }
+});
+$("sug").addEventListener("pointerdown", e => { sug.tap = true; if (e.pointerType === "mouse") e.preventDefault(); });
+$("sug").addEventListener("click", e => { sug.tap = false; const li = e.target.closest(".sg"); if (li && sug.items[+li.dataset.n]) pickSug(sug.items[+li.dataset.n]); });
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".sw")) { sug.tap = false; hideSug(); } });
+document.addEventListener("click", e => { const b = e.target.closest("[data-sq]"); if (b) { addRecent(b.dataset.sq); runSearch(b.dataset.sq); } });
 
 /* ---------- Product page ---------- */
 const BASE_TITLE = document.title;
@@ -461,7 +576,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-sh],[data-vc],[data-pc],[data-cm],[data-cp],[data-cr]");
   if (!b) return;
   const d = b.dataset, p = pdpId && find(pdpId);
-  if (d.o) openPdp(d.o);
+  if (d.o) { if (term.trim()) { learn(term, d.o); addRecent(term); } openPdp(d.o); }
   if (d.pc) $("pdpDlg").close();
   if (d.cm && p && cart[p.id]) { if (--cart[p.id] < 1) delete cart[p.id]; draw(); }
   if (d.cp && p) { cart[p.id] = (cart[p.id] || 0) + 1; draw(); }
@@ -542,6 +657,7 @@ document.addEventListener("click", async e => {
   const d = e.target.dataset, id = e.target.id;
   if (d.c) { cat = d.c; chips(); grid(); }
   if (d.a) {
+    if (term.trim()) learn(term, d.a);
     cart[d.a] = (cart[d.a] || 0) + 1; draw();
     const ob = $("open"); ob.classList.remove("bump"); void ob.offsetWidth; ob.classList.add("bump");
   }
@@ -580,7 +696,6 @@ document.addEventListener("click", async e => {
     $("doneDlg").showModal();
   }
 });
-$("q").addEventListener("input", e => { term = e.target.value.toLowerCase(); grid(); });
 $("tc").addEventListener("keydown", e => { if (e.key === "Enter") track(); });
 paintUser();
 load();

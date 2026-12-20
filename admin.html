@@ -26,6 +26,9 @@ button.del{background:none;color:var(--o);border-color:var(--o)}
 .tabs{display:flex;gap:8px;margin-top:14px}
 .err{color:var(--o);font-size:14px;min-height:1em}
 code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;word-break:break-all;user-select:all}
+.kwb{padding:3px 10px;font-size:13px;margin:2px;border-radius:999px}
+.mq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.mq select{width:auto;max-width:100%;margin:0;flex:1;min-width:140px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -59,6 +62,10 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <input id="tr" required placeholder="1:78000, 5:76000, 20:74000">
 <label for="de">Description (shown on the product page)</label>
 <textarea id="de" rows="4" maxlength="1500" placeholder="Parboiled long-grain rice, 50kg bag. Clean and stone-free. Good for shops and restaurants."></textarea>
+<label for="sk">Search keywords and alternative names (comma-separated)</label>
+<input id="sk" placeholder="e.g. soda, fizzy drink, coke, carbonated drink">
+<div class="mut" style="margin:-4px 0 6px">Add words customers may search for even when they are not in the product name.</div>
+<button type="button" class="sec" id="skSuggest" style="margin-bottom:6px">Suggest keywords</button><div id="skIdeas" class="mut" style="margin-bottom:10px"></div>
 <label for="photoFiles">Upload product photos from your phone or computer (up to 6 total)</label>
 <input id="photoFiles" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
 <div class="mut" id="photoPreview">Choose up to 6 images. The first image will be the main product photo.</div>
@@ -76,10 +83,19 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <button type="submit" id="fs">Save product</button>
 <button type="button" class="sec" id="fc" hidden>Cancel edit</button>
 </form>
-<h2>Your products</h2><div id="pl"></div>
+<details id="missBox" class="card" hidden><summary><strong id="missT">Searches with no results</strong></summary>
+<p class="mut">What shoppers typed but did not find. Pick the product they probably meant and add their word to it, so next time it is found.</p><div id="missL"></div></details>
+<h2>Your products</h2>
+<label for="productManagerSearch">Search products by name, category, brand or keyword</label>
+<input id="productManagerSearch" type="search" placeholder="Try: soda, indomi, rice under 50000, out of stock…">
+<div id="productManagerCount" class="mut" aria-live="polite"></div>
+<div id="pl"></div>
 </div>
 
-<div id="ov" hidden><h2>Orders</h2><div id="ol"></div></div>
+<div id="ov" hidden><h2>Orders</h2>
+<label for="orderSearch">Search orders</label>
+<input id="orderSearch" type="search" placeholder="Name, phone, tracking code, item, “today”, “delivered”, “over 50000”…">
+<div id="orderCount" class="mut" aria-live="polite"></div><div id="ol"></div></div>
 </section>
 </div>
 
@@ -104,13 +120,14 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </script>
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220b";
-import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { buildProductIndex, searchProducts, buildOrderIndex, searchOrders, productKeywordIdeas } from "./search.js?v=20261220s";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nf = x => "₦" + Number(x).toLocaleString("en-NG");
-let products = [], editId = null, current = null;
+let products = [], orders = [], misses = [], pIdx = null, oIdx = null, editId = null, current = null;
 
 const show = id => ["login", "gate", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons; show("gate"); }
@@ -151,14 +168,62 @@ $("t1").onclick = () => tab(true); $("t2").onclick = () => tab(false);
 function tab(p) { $("pv").hidden = !p; $("ov").hidden = p; $("t1").className = p ? "" : "sec"; $("t2").className = p ? "sec" : ""; }
 
 /* ---------- Products ---------- */
+function renderProductManager() {
+  const q = $("productManagerSearch").value.trim();
+  const r = q && pIdx ? searchProducts(pIdx, q) : { items: products, total: products.length, closest: false, corrections: [] };
+  const fix = r.corrections && r.corrections.length ? ` · showing results for <b>${esc(r.corrections.map(c => c.to).join(", "))}</b>` : "";
+  $("productManagerCount").innerHTML = q ? `${r.total} ${r.closest ? "closest match(es)" : "match(es)"} · ${products.length} total${fix}` : `${products.length} product(s)`;
+  $("pl").innerHTML = r.items.length ? r.items.map(p => `<div class="card item"><div><strong>${esc(p.emoji || "")} ${esc(p.name)}</strong>
+<div class="mut">${esc(p.category)} · ${p.tiers.map(t => t.min + "+: " + nf(t.price)).join(", ")} per ${esc(p.unit)}${p.inStock === false ? " · Out of stock" : ""}</div></div>
+<div><button class="sec" data-e="${esc(p.id)}">Edit</button> <button class="del" data-d="${esc(p.id)}">Delete</button></div></div>`).join("")
+    : `<p class="mut">${products.length ? "No matching products. Try another name, category or keyword." : "No products yet. Add your first one above."}</p>`;
+}
+$("productManagerSearch").addEventListener("input", renderProductManager);
 async function loadProducts() {
   const s = await getDocs(query(collection(db, "products"), orderBy("name")));
   products = s.docs.map(d => ({ id: d.id, ...d.data() }));
-  $("pl").innerHTML = products.length ? products.map(p => `<div class="card item"><div><strong>${esc(p.emoji || "")} ${esc(p.name)}</strong>
-<div class="mut">${esc(p.category)} · ${p.tiers.map(t => t.min + "+: " + nf(t.price)).join(", ")} per ${esc(p.unit)}${p.inStock === false ? " · Out of stock" : ""}</div></div>
-<div><button class="sec" data-e="${esc(p.id)}">Edit</button> <button class="del" data-d="${esc(p.id)}">Delete</button></div></div>`).join("")
-  : '<p class="mut">No products yet. Add your first one above.</p>';
+  pIdx = buildProductIndex(products);
+  renderProductManager(); loadMisses();
 }
+
+/* ---------- Teach the search ---------- */
+const termsOf = p => (Array.isArray(p.searchTerms) ? p.searchTerms : String(p.searchTerms || "").split(",")).map(x => x.trim()).filter(Boolean);
+async function loadMisses() {
+  try { misses = (await getDocs(query(collection(db, "searchMisses"), orderBy("count", "desc"), limit(30)))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (_) { $("missBox").hidden = true; return; }            // rules not published yet, or no access
+  $("missBox").hidden = !misses.length;
+  $("missT").textContent = `Searches with no results (${misses.length})`;
+  const opts = products.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  $("missL").innerHTML = misses.map(m => {
+    const guess = pIdx ? (searchProducts(pIdx, m.q).items[0] || {}).id : "";
+    return `<div class="mq"><strong>“${esc(m.q)}”</strong><span class="mut">searched ${esc(m.count)}×</span>
+<select data-ms="${esc(m.id)}" aria-label="Product for ${esc(m.q)}"><option value="">Choose the product they meant…</option>${opts.replace(`value="${esc(guess || " ")}"`, `value="${esc(guess || " ")}" selected`)}</select>
+<button class="sec" data-ma="${esc(m.id)}">Add as keyword</button><button class="del" data-md="${esc(m.id)}">Dismiss</button></div>`;
+  }).join("");
+}
+$("missL").onclick = async e => {
+  const d = e.target.dataset, m = misses.find(x => x.id === (d.ma || d.md));
+  if (!m) return;
+  try {
+    if (d.ma) {
+      const pid = $("missL").querySelector(`select[data-ms="${CSS.escape(m.id)}"]`).value, p = products.find(x => x.id === pid);
+      if (!p) { alert("Choose the product first."); return; }
+      const next = [...new Set([...termsOf(p), m.q])].slice(0, 30);
+      await updateDoc(doc(db, "products", pid), { searchTerms: next });
+    }
+    await deleteDoc(doc(db, "searchMisses", m.id));
+    loadProducts();
+  } catch (_) { alert("Could not save that. Refresh and try again."); }
+};
+$("skSuggest").onclick = () => {
+  const have = $("sk").value.split(",").map(x => x.trim()).filter(Boolean);
+  const ideas = $("nm").value.trim() ? productKeywordIdeas({ name: $("nm").value, category: $("ct").value, searchTerms: have }).filter(x => !have.includes(x)) : [];
+  $("skIdeas").innerHTML = ideas.length ? "Tap to add: " + ideas.map(x => `<button type="button" class="sec kwb" data-kw="${esc(x)}">+ ${esc(x)}</button>`).join("") : ($("nm").value.trim() ? "No new ideas. The name already covers it." : "Type the product name first.");
+};
+$("skIdeas").onclick = e => {
+  const k = e.target.dataset.kw; if (!k) return;
+  $("sk").value = [...$("sk").value.split(",").map(x => x.trim()).filter(Boolean), k].join(", "); e.target.remove();
+};
 // ImageKit direct uploads. The Worker signs requests only for verified, approved admins.
 const IMAGEKIT_AUTH_URL = "https://atemart-media.damzyeazy.workers.dev/auth";
 const IMAGEKIT_FOLDER = "/atemart-hub/products/";
@@ -375,7 +440,8 @@ $("f").onsubmit = async e => {
   if (!tiers) { $("ferr").textContent = "Price breaks must look like 1:78000, 5:76000."; return; }
   const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
   if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
-  const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), inStock: $("st").checked };
+  const searchTerms = $("sk").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30);
+  const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), searchTerms, inStock: $("st").checked };
   try {
     if (editId) await setDoc(doc(db, "products", editId), data, { merge: true });
     else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
@@ -390,7 +456,7 @@ $("pl").onclick = async e => {
     $("tr").value = p.tiers.map(t => t.min + ":" + t.price).join(", ");
     $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false;
     $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("\n");
-    $("de").value = p.description || ""; renderAttachedImagePreviews();
+    $("de").value = p.description || ""; $("sk").value = Array.isArray(p.searchTerms) ? p.searchTerms.join(", ") : (p.searchTerms || ""); renderAttachedImagePreviews();
     $("ft").textContent = "Edit product"; $("fc").hidden = false; window.scrollTo(0, 0);
   }
   if (d.d && confirm("Delete this product?")) { await deleteDoc(doc(db, "products", d.d)); loadProducts(); }
@@ -398,16 +464,26 @@ $("pl").onclick = async e => {
 
 /* ---------- Orders ---------- */
 async function loadOrders() {
-  const s = await getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc")));
-  $("ol").innerHTML = s.empty ? '<p class="mut">No orders yet.</p>' : s.docs.map(d => {
-    const o = d.data(), when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
+  const snap = await getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc")));
+  orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  oIdx = buildOrderIndex(orders);
+  renderOrders();
+}
+function renderOrders() {
+  const q = $("orderSearch").value.trim();
+  const r = q && oIdx ? searchOrders(oIdx, q) : { items: orders, closest: false };
+  const sum = r.items.filter(o => o.status !== "cancelled").reduce((t, o) => t + (Number(o.total) || 0), 0);
+  $("orderCount").textContent = !orders.length ? "" : q ? `${r.items.length} of ${orders.length} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled` : `${orders.length} order(s)`;
+  $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !r.items.length ? '<p class="mut">No matching orders. Try a name, phone number, tracking code or item.</p>' : r.items.map(o => {
+    const when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
     return `<div class="card"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
-<select data-s="${d.id}" style="width:auto;margin:0">${["new", "confirmed", "delivered", "cancelled"].map(x => `<option ${o.status === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
-<div class="mut">${esc(o.trackingCode || d.id)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : " · guest"}</div>
-<div>${o.items.map(i => `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`).join("<br>")}</div></div>`;
+<select data-s="${esc(o.id)}" style="width:auto;margin:0">${["new", "confirmed", "delivered", "cancelled"].map(x => `<option ${o.status === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+<div class="mut">${esc(o.trackingCode || o.id)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : " · guest"}</div>
+<div>${(o.items || []).map(i => `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`).join("<br>")}</div></div>`;
   }).join("");
 }
-$("ol").onchange = async e => { const code = e.target.dataset.s; if (!code) return; const batch = writeBatch(db); batch.update(doc(db, "orders", code), { status: e.target.value }); batch.update(doc(db, "orderTracking", code), { status: e.target.value }); try { await batch.commit(); } catch (_) { alert("Could not update this order. Refresh and try again."); } };
+$("orderSearch").addEventListener("input", renderOrders);
+$("ol").onchange = async e => { const code = e.target.dataset.s; if (!code) return; const batch = writeBatch(db); batch.update(doc(db, "orders", code), { status: e.target.value }); batch.update(doc(db, "orderTracking", code), { status: e.target.value }); try { await batch.commit(); const o = orders.find(x => x.id === code); if (o) { o.status = e.target.value; oIdx = buildOrderIndex(orders); } } catch (_) { alert("Could not update this order. Refresh and try again."); } };
 </script>
 </body>
 </html>
