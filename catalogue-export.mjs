@@ -89,7 +89,7 @@ export async function exportCataloguePdf(products) {
     if(y+h>282){pdf.addPage();y=14;drawHeader();}
     pdf.setDrawColor(222,229,220);pdf.line(left,y+h,198,y+h);
     const img=await loadImage(imageOf(p)) || emojiImage(p.emoji||"🛒");
-    if(img) pdf.addImage(img,"JPEG",left+1,y+1,18,18,undefined,"FAST");
+    if(img) pdf.addImage(img,img.startsWith("data:image/png")?"PNG":"JPEG",left+1,y+1,18,18,undefined,"FAST");
     pdf.setTextColor(25,35,27);pdf.setFont("helvetica","bold");pdf.setFontSize(8);pdf.text(nameLines,32,y+6);
     pdf.setFont("helvetica","normal");pdf.setFontSize(7);pdf.text(catLines,84,y+6);pdf.text(unitLines,120,y+6);
     pdf.setFont("helvetica","bold");pdf.text(priceLines,142,y+6);
@@ -105,16 +105,16 @@ export function setupCatalogueExports({products,getProducts,idsPrefix=""}) {
   const excel=document.getElementById(idsPrefix+"CatalogueExcel");
   const status=document.getElementById(idsPrefix+"CatalogueStatus");
   const data=()=>typeof getProducts==="function"?getProducts():(products||[]);
-  if(pdf) pdf.addEventListener("click",async()=>{
+  if(pdf) pdf.onclick=async()=>{
     pdf.disabled=true;if(status)status.textContent="Preparing branded PDF catalogue…";
     try{const list=data();if(!list.length)throw new Error("There are no products to export yet.");await exportCataloguePdf(list);if(status)status.textContent=list.length+" products included in the PDF.";}
     catch(e){if(status)status.textContent=e.message||"PDF export failed. Check your connection and try again.";}
     finally{pdf.disabled=false;}
-  });
-  if(excel) excel.addEventListener("click",async()=>{
+  };
+  if(excel) excel.onclick=async()=>{
     excel.disabled=true;if(status)status.textContent="Preparing clean Excel price list…";
     try{const list=data();if(!list.length)throw new Error("There are no products to export yet.");await exportCatalogueExcel(list);if(status)status.textContent=list.length+" products included in the Excel price list.";}
     catch(e){if(status)status.textContent=e.message||"Excel export failed. Check your connection and try again.";}
     finally{excel.disabled=false;}
-  });
+  };
 }
