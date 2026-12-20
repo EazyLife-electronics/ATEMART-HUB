@@ -95,9 +95,8 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     const order=orderSnap.data(), oldStatus=String(order.status||"").toLowerCase(), next=String(newStatus||"").toLowerCase();
     if(!["new","confirmed","dispatched","delivered","returned","cancelled"].includes(next))throw new Error("Invalid order status.");
     if(oldStatus===next)return;
-    if(["cancelled","returned"].includes(oldStatus) && next!==oldStatus)throw new Error("A closed order cannot be reopened. Create a new order instead.");
-    if(oldStatus==="delivered" && next==="cancelled")throw new Error("A delivered order should be marked Returned, not Cancelled.");
-    if(next==="returned" && oldStatus!=="delivered")throw new Error("Only a delivered order can be marked Returned.");
+    const allowed={new:["confirmed","dispatched","cancelled"],confirmed:["dispatched","delivered","cancelled"],dispatched:["delivered","cancelled"],delivered:["returned"],cancelled:[],returned:[]};
+    if(!(allowed[oldStatus]||[]).includes(next))throw new Error("This order cannot move from "+oldStatus+" to "+next+". Follow the available status options.");
     const trackingSnap=await tx.get(trackingRef);
     if(!trackingSnap.exists())throw new Error("Order tracking record is missing; status was not changed.");
     const items=Array.isArray(order.items)?order.items:[];
