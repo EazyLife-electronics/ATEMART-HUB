@@ -4,7 +4,7 @@
 const money = n => Number(n || 0).toLocaleString("en-NG", {maximumFractionDigits:2});
 const tiersOf = p => (Array.isArray(p.tiers) ? p.tiers : []).slice().sort((a,b)=>Number(a.min)-Number(b.min));
 const imageOf = p => (Array.isArray(p.images) && p.images[0]) || p.imageUrl || "";
-const safeName = s => String(s || "atemart").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase() || "atemart";
+const plainText = s => String(s ?? "").replace(/\\p{Extended_Pictographic}/gu,"").replace(/[\\uFE0E\\uFE0F\\u200D]/g,"").trim();
 
 export function catalogueRows(products) {
   const rows=[];
@@ -61,7 +61,7 @@ export async function exportCataloguePdf(products) {
   const W=210, left=12, right=198;
   const now=new Date().toLocaleDateString("en-NG",{year:"numeric",month:"long",day:"numeric"});
   pdf.setFillColor(6,75,41);pdf.rect(0,0,W,34,"F");
-  pdf.setTextColor(255,255,255);pdf.setFont("helvetica","bold");pdf.setFontSize(22);pdf.text("ÀtẹMart",left,15);
+  pdf.setTextColor(255,255,255);pdf.setFont("helvetica","bold");pdf.setFontSize(22);\n  const brandCanvas=document.createElement("canvas");brandCanvas.width=520;brandCanvas.height=100;\n  const brandCtx=brandCanvas.getContext("2d");brandCtx.fillStyle="#ffffff";brandCtx.font="bold 72px sans-serif";brandCtx.textBaseline="middle";brandCtx.fillText("ÀtẹMart",4,52);\n  pdf.addImage(brandCanvas.toDataURL("image/png"),"PNG",left,3,43,10);
   pdf.setFont("helvetica","normal");pdf.setFontSize(9);pdf.text("WHOLESALE BUSINESS PRICE LIST",left,23);
   pdf.setFontSize(8);pdf.text("Prepared "+now,right,23,{align:"right"});
   pdf.setTextColor(30,45,34);pdf.setFont("helvetica","normal");pdf.setFontSize(8);
@@ -77,11 +77,11 @@ export async function exportCataloguePdf(products) {
   drawHeader();
   const sorted=(products||[]).slice().sort((a,b)=>String(a.category||"").localeCompare(String(b.category||""))||String(a.name||"").localeCompare(String(b.name||"")));
   for(const p of sorted){
-    const prices=tiersOf(p).map(t=>Number(t.min||1)+"+ : ₦"+money(t.price)).join("\n");
+    const prices=tiersOf(p).map(t=>Number(t.min||1)+"+ : NGN "+money(t.price)).join("\n");
     const priceLines=pdf.splitTextToSize(prices||"Contact for price",37);
-    const nameLines=pdf.splitTextToSize(String(p.name||""),43);
-    const catLines=pdf.splitTextToSize(String(p.category||""),31);
-    const unitLines=pdf.splitTextToSize(String(p.unit||""),18);
+    const nameLines=pdf.splitTextToSize(plainText(p.name),43);
+    const catLines=pdf.splitTextToSize(plainText(p.category),31);
+    const unitLines=pdf.splitTextToSize(plainText(p.unit),18);
     const status=p.inStock===false?"Check availability":"Available";
     const statusLines=pdf.splitTextToSize(status,16);
     const lines=Math.max(nameLines.length,catLines.length,unitLines.length,priceLines.length,statusLines.length);
@@ -97,7 +97,7 @@ export async function exportCataloguePdf(products) {
     y+=h;
   }
   const pages=pdf.getNumberOfPages();
-  for(let i=1;i<=pages;i++){pdf.setPage(i);pdf.setFont("helvetica","normal");pdf.setFontSize(7);pdf.setTextColor(110,120,110);pdf.text("ÀtẹMart · Shop Smart. Live Better.",left,290);pdf.text("Page "+i+" of "+pages,right,290,{align:"right"});}
+  for(let i=1;i<=pages;i++){pdf.setPage(i);pdf.setFont("helvetica","normal");pdf.setFontSize(7);pdf.setTextColor(110,120,110);pdf.text("ATEMART · Shop Smart. Live Better.",left,290);pdf.text("Page "+i+" of "+pages,right,290,{align:"right"});}
   pdf.save("atemart-business-catalogue.pdf");
 }
 export function setupCatalogueExports({products,getProducts,idsPrefix=""}) {
