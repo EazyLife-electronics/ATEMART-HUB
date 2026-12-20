@@ -647,12 +647,13 @@ const fold2 = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u03
 const phoneShow = id => { const l = "0" + String(id).slice(3); return l.slice(0, 4) + " " + l.slice(4, 7) + " " + l.slice(7); };
 const sdate = ts => ts && ts.toDate ? ts.toDate().toLocaleDateString("en-NG") : "just now";
 const salesmen = () => staff.filter(s => s.role === "salesman" && s.status === "approved");
+const deliveryStaff = () => staff.filter(s => s.role === "delivery" && s.status === "approved");
 
 function watchStaff() {
   if (unsubStaff) unsubStaff();
   unsubStaff = onSnapshot(collection(db, "staff"), snap => {
     staff = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderStaff(); fillSalesmanFilter(); renderClients();
+    renderStaff(); fillSalesmanFilter(); renderClients(); renderOrders();
   }, () => { $("stL").innerHTML = '<p class="mut">Could not load staff. Publish the latest Firestore rules first.</p>'; });
 }
 function watchClients() {
@@ -802,9 +803,20 @@ function renderOrders() {
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
 <div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.clientId ? phoneShow(o.phone) : o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : (o.createdByUid ? " · staff sale" : " · guest")}${o.clientShopName ? " · Shop: " + esc(o.clientShopName) : ""}${o.salesmanName ? " · Sold by: " + esc(o.salesmanName) : ""}</div>
 <div>${(o.items || []).map(i => (i.breakdown ? `${esc(i.name)}: ${esc(i.breakdown)} = ${nf(i.lineTotal)}` : `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`)).join("<br>")}</div>
-<div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a><button type="button" class="sec" data-print="${esc(o.id)}">Print order slip</button></div></div>`;
+<div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a><button type="button" class="sec" data-print="${esc(o.id)}">Print order slip</button></div>
+<div class="acts"><select data-driver="${esc(o.id)}" aria-label="Delivery person for ${esc(code)}" style="width:auto;margin:0" ${["new","cancelled","delivered"].includes(o.status)?"disabled":""}><option value="">Unassigned</option>${deliveryStaff().map(s=>`<option value="${esc(s.id)}" ${o.deliveryUid===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select><button type="button" class="sec" data-assign-delivery="${esc(o.id)}" ${["new","cancelled","delivered"].includes(o.status)?"disabled":""}>Assign delivery</button><span class="mut">${o.deliveryName?"Assigned: "+esc(o.deliveryName):"No delivery person assigned"}</span></div></div>`;
   }).join("");
 }
+$("ol").addEventListener("click", async e => {
+  const btn=e.target.closest("[data-assign-delivery]"); if(!btn)return;
+  const id=btn.dataset.assignDelivery, card=btn.closest("[data-order-card]"), select=card?.querySelector("[data-driver]"), person=deliveryStaff().find(s=>s.id===select?.value);
+  if(!person){alert("Choose an approved delivery staff member first.");return;}
+  const order=orders.find(o=>o.id===id);if(!order||!["confirmed","dispatched"].includes(order.status)){alert("Only confirmed orders can be assigned for delivery.");return;}
+  btn.disabled=true;
+  try{await updateDoc(doc(db,"orders",id),{deliveryUid:person.id,deliveryName:person.name||"",deliveryPhone:person.phone||"",deliveryStatus:"assigned",deliveryAssignedAt:serverTimestamp(),deliveryAssignedBy:current.uid});toast("Delivery assigned to "+person.name);}
+  catch(err){alert("Could not assign delivery: "+err.message);renderOrders();}
+  finally{btn.disabled=false;}
+});
 $("orderSearch").addEventListener("input", renderOrders);
 $("ol").addEventListener("click", e => {
   const btn=e.target.closest("[data-print]"); if(!btn)return;
