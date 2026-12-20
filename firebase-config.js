@@ -21,4 +21,4 @@ export const RECAPTCHA_SITE_KEY = "YOUR_RECAPTCHA_ENTERPRISE_SITE_KEY";
 
 // WhatsApp number in international format, no plus sign.
 // Replace this placeholder after confirming the business WhatsApp number.
-export const WHATSAPP = "234XXXXXXXXXX";
+export const WHATSAPP = "2347051548082";
