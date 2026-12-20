@@ -74,7 +74,7 @@ a.cta{display:block;text-align:center;background:var(--g);color:var(--on);border
 
 <section id="app" hidden>
 <nav class="tabs" id="stabs" aria-label="Staff sections">
-<button data-tab="orders">Orders</button><button class="sec" data-tab="customers">Customers</button><button class="sec" data-tab="deliveries">Deliveries<span class="cnt" id="tcDel" hidden></span></button><button class="sec" data-tab="performance">My performance</button>
+<button data-tab="orders">Orders</button><button class="sec" data-tab="customers">Customers</button><button class="sec" data-tab="deliveries">Deliveries<span class="cnt" id="tcDel" hidden></span></button><button class="sec" data-tab="performance">My performance</button><button class="sec" data-tab="catalog">Business catalogue</button>
 </nav>
 
 <div id="pOrders">
@@ -112,6 +112,14 @@ a.cta{display:block;text-align:center;background:var(--g);color:var(--on);border
 <div id="deliveryList"></div>
 </div>
 
+<div id="pCatalog" hidden>
+<div class="card" style="margin-top:16px">
+<h2 style="margin-top:0">Business catalogue</h2>
+<p class="mut">Share ÀtẹMart's current wholesale prices with shops, restaurants and prospective bulk buyers. PDF includes product photos or emoji; Excel contains clean text and prices only.</p>
+<div class="acts"><button type="button" id="staffCataloguePdf">Export PDF catalogue</button><button type="button" class="sec" id="staffCatalogueExcel">Export Excel price list</button></div>
+<div class="mut" id="staffCatalogueStatus" role="status" aria-live="polite"></div>
+</div></div>
+
 <div id="pPerf" hidden>
 <div id="salesDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My performance</h2><p class="mut">Your sales and customer activity will appear here.</p></div>
 </div>
@@ -130,10 +138,13 @@ import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, s
 import { fold } from "./search.js?v=20261220s";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221b";
 import { confirmDialog, alertDialog, formDialog } from "./ui.js?v=20261221a";
+import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221a";
+import { getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, deliveryOrders = [], salesOrders = [], editId = null, busy = false;
+let staffCatalogueProducts = [];
 
 const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
@@ -376,7 +387,7 @@ $("cf").onsubmit = async e => {
 const SLABEL = { new: "New", confirmed: "Confirmed", dispatched: "Out for delivery", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
 const SCLS = { new: "warn", delivered: "ok", cancelled: "bad", returned: "bad" };
 const PAYB = { paid: ["ok", "Paid"], partial: ["warn", "Part paid"], unpaid: ["bad", "Unpaid"], overpaid: ["warn", "Overpaid"] };
-const PANES = { orders: "pOrders", customers: "pCustomers", deliveries: "deliveryWork", performance: "pPerf" };
+const PANES = { orders: "pOrders", customers: "pCustomers", deliveries: "deliveryWork", performance: "pPerf", catalog: "pCatalog" };
 let allowedTabs = [], ordersShown = 30;
 function setCount(id, n) { const el = $(id); if (!el) return; el.textContent = n || ""; el.hidden = !n; }
 function staffTab(name) {
@@ -388,14 +399,25 @@ function staffTab(name) {
   });
   try { history.replaceState(null, "", "#" + name); } catch (_) {}
 }
+async function loadStaffCatalogue() {
+  const status=$("staffCatalogueStatus");
+  if(status)status.textContent="Loading current product catalogue…";
+  try {
+    const snap=await getDocs(collection(db,"products"));
+    staffCatalogueProducts=snap.docs.map(d=>({id:d.id,...d.data()}));
+    if(status)status.textContent=staffCatalogueProducts.length+" products ready to export.";
+  } catch(e) { if(status)status.textContent="Could not load catalogue. Check your connection or ask the admin to verify product access."; }
+}
 function startApp(role) {
   show("app");
-  allowedTabs = role === "salesman" ? ["orders", "customers", "deliveries", "performance"] : ["deliveries"];
+  allowedTabs = role === "salesman" ? ["orders", "customers", "deliveries", "performance", "catalog"] : ["deliveries"];
   document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !allowedTabs.includes(b.dataset.tab); });
   $("stabs").hidden = allowedTabs.length < 2;
   staffTab(location.hash.slice(1));
   if (role === "salesman") { watchClients(); watchSalesPerformance(); }     // watchClients() clears old listeners first
   watchMyDeliveries();
+  if (role === "salesman") setupCatalogueExports({getProducts:()=>staffCatalogueProducts,idsPrefix:"staff"});
+  loadStaffCatalogue();
 }
 $("stabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) staffTab(b.dataset.tab); };
 

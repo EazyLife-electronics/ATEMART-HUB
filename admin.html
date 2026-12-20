@@ -150,6 +150,12 @@ button{min-height:44px}
 <div id="bulkPreview" class="mut"></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" id="bulkApply" disabled>Import valid rows</button><button type="button" class="sec" id="bulkCancel" hidden>Clear preview</button></div>
 </section>
+<section class="card" id="adminBusinessCatalogue" style="margin:12px 0">
+<strong>Business catalogue for buyers</strong>
+<p class="mut">Create a branded PDF catalogue with product photos (or emoji where no photo exists), or a clean Excel price list without images or emoji.</p>
+<div class="acts"><button type="button" class="sec" id="adminCataloguePdf">Export PDF catalogue</button><button type="button" class="sec" id="adminCatalogueExcel">Export Excel price list</button></div>
+<div class="mut" id="adminCatalogueStatus" role="status" aria-live="polite"></div>
+</section>
 <h2>Your products</h2>
 <label for="productManagerSearch">Search products by name, category, brand or keyword</label>
 <input id="productManagerSearch" type="search" placeholder="Try: soda, indomi, rice under 50000, out of stock…">
@@ -213,6 +219,7 @@ import "./admin-payments.mjs?v=20261221a";
 import { initStockInsights } from "./admin-stock-insights.mjs?v=20261221a";
 import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v=20261221a";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221b";
+import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221a";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
@@ -245,6 +252,7 @@ To approve it, create the document <code>adminAccess/${esc(u.uid)}</code> in Fir
     return;
   }
   show("app"); tab(tabFromHash()); renderDashboard(); initStockInsights(); initBankAccounts(); loadProducts(); watchStaff(); watchClients();
+  setupCatalogueExports({getProducts:()=>products,idsPrefix:"admin"});
 }
 
 $("in").onclick = () => openAuth("in");
