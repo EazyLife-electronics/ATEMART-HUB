@@ -29,7 +29,7 @@ import android.webkit.CookieManager
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
-    private lateinit var progress: ProgressBar
+    private lateinit var loadingBar: ProgressBar
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     private val filePicker = registerForActivityResult(
@@ -95,11 +95,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    progress.visibility = View.VISIBLE
+                    loadingBar.visibility = View.VISIBLE
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.visibility = View.GONE
+                    loadingBar.visibility = View.GONE
                 }
 
                 override fun onReceivedError(
@@ -112,8 +112,8 @@ class MainActivity : ComponentActivity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    loadingBar.loadingBar = newProgress
+                    loadingBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
 
                 override fun onShowFileChooser(
@@ -143,12 +143,12 @@ class MainActivity : ComponentActivity() {
             })
         }
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        loadingBar = ProgressBar(this, null, android.R.attr.loadingBarBarStyleHorizontal).apply {
             isIndeterminate = false
             max = 100
-            progress = 0
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 121, 0))
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+            loadingBar.loadingBar = 0
+            loadingBarTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 121, 0))
+            loadingBarBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(3),
@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         frame.addView(webView)
-        frame.addView(progress)
+        frame.addView(loadingBar)
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
