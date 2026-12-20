@@ -190,6 +190,12 @@ service cloud.firestore {
     match /inventoryMovements/{movementId} {
       allow read, write: if isAdmin();
     }
+    match /suppliers/{supplierId} {
+      allow read, write: if isAdmin();
+    }
+    match /purchases/{purchaseId} {
+      allow read, write: if isAdmin();
+    }
 
     match /clients/{clientId} {
       // get also works for a phone nobody has registered yet, so a salesman can check for a duplicate.
