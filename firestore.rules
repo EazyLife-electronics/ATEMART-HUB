@@ -94,6 +94,8 @@ service cloud.firestore {
       // Full customer and delivery details are private to the owner and admins.
       allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (isStaffRole('delivery') && resource.data.get('deliveryUid', null) == request.auth.uid);
       allow list: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (isStaffRole('delivery') && resource.data.get('deliveryUid', null) == request.auth.uid);
+      // Salesmen may list only their own sales, using a query constrained by salesmanId.
+      allow list: if isStaffRole('salesman') && resource.data.get('salesmanId', null) == request.auth.uid;
 
       allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email','createdByUid','salesmanId','salesmanName','clientId','clientShopName'])
         && request.resource.data.keys().hasAll(['name','phone','address','items','total','status','createdAt','trackingCode'])
