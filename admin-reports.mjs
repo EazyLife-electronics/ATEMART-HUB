@@ -24,21 +24,22 @@ function getRows(){
  const rows=orders.filter(o=>{if(!approved(o))return false;const d=asDate(o.createdAt);return d&&d>=start&&d<end;}).map(o=>{
   let cogs=0;const productCosts=[];
   (o.items||[]).forEach(i=>{const id=String(i.id||""),qty=Number(i.qty)||0,cost=Number(inventory.get(id)?.costPrice)||0;cogs+=qty*cost;productCosts.push({id,name:i.name||"Product",qty,sales:Number(i.lineTotal)||qty*(Number(i.price)||0),cogs:qty*cost});});
-  return {order:o,date:asDate(o.createdAt),revenue:Number(o.total)||0,cogs,profit:(Number(o.total)||0)-cogs,productCosts};
+  const revenue=Number(o.total)||0,paid=Math.min(revenue,Math.max(0,Number(o.paymentTotal)||0));
+  return {order:o,date:asDate(o.createdAt),revenue,paid,balance:Math.max(0,revenue-paid),cogs,profit:revenue-cogs,productCosts};
  });
  return {rows};
 }
 function draw(){
  const out=$("reportOutput");if(!out)return;
  const result=getRows();if(result.error){out.innerHTML='<div class="card err">'+esc(result.error)+'</div>';return;}
- const rows=result.rows,rev=rows.reduce((s,x)=>s+x.revenue,0),cogs=rows.reduce((s,x)=>s+x.cogs,0),profit=rev-cogs;
+ const rows=result.rows,rev=rows.reduce((s,x)=>s+x.revenue,0),paid=rows.reduce((s,x)=>s+x.paid,0),balance=rows.reduce((s,x)=>s+x.balance,0),cogs=rows.reduce((s,x)=>s+x.cogs,0),profit=rev-cogs;
  const products=new Map(),staff=new Map();
  rows.forEach(x=>{
   x.productCosts.forEach(p=>{const r=products.get(p.id)||{name:p.name,qty:0,sales:0};r.qty+=p.qty;r.sales+=p.sales;products.set(p.id,r);});
   const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0};r.orders++;r.sales+=x.revenue;staff.set(key,r);
  });
  const top=[...products.values()].sort((a,b)=>b.sales-a.sales).slice(0,10),sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
- out.innerHTML='<div class="two"><div class="card"><div class="mut">Approved sales</div><h2>'+money(rev)+'</h2></div><div class="card"><div class="mut">Estimated cost of goods</div><h2>'+money(cogs)+'</h2></div><div class="card"><div class="mut">Estimated gross profit</div><h2>'+money(profit)+'</h2></div><div class="card"><div class="mut">Approved orders</div><h2>'+rows.length+'</h2></div></div>'+
+ out.innerHTML='<div class="two"><div class="card"><div class="mut">Approved sales</div><h2>'+money(rev)+'</h2></div><div class="card"><div class="mut">Collected</div><h2>'+money(paid)+'</h2></div><div class="card"><div class="mut">Receivables</div><h2>'+money(balance)+'</h2></div><div class="card"><div class="mut">Estimated cost of goods</div><h2>'+money(cogs)+'</h2></div><div class="card"><div class="mut">Estimated gross profit</div><h2>'+money(profit)+'</h2></div><div class="card"><div class="mut">Approved orders</div><h2>'+rows.length+'</h2></div></div>'+
  '<div class="card"><h2 style="margin-top:0">Best-selling products</h2>'+top.map((x,i)=>'<div class="mq"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' units</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Sales performance</h2>'+sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' orders</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Order breakdown</h2>'+rows.map(x=>'<div class="mq"><strong>'+esc(x.order.trackingCode||x.order.id)+'</strong><span>'+esc(x.order.name||"Customer")+'</span><span>'+money(x.revenue)+'</span><span class="mut">COGS '+money(x.cogs)+' · Profit '+money(x.profit)+'</span></div>').join("")+'</div>';
@@ -46,8 +47,8 @@ function draw(){
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
 function exportCsv(){
  const result=getRows();if(result.error){alert(result.error);return;}
- const data=[["Date","Order","Customer","Phone","Status","Salesperson","Sales","Estimated COGS","Estimated Gross Profit"]];
- result.rows.forEach(x=>data.push([x.date.toLocaleString("en-NG"),x.order.trackingCode||x.order.id,x.order.name,x.order.phone,x.order.status,x.order.salesmanName||"Online / direct",x.revenue,x.cogs,x.profit]));
+ const data=[["Date","Order","Customer","Phone","Status","Salesperson","Sales","Collected","Balance","Estimated COGS","Estimated Gross Profit"]];
+ result.rows.forEach(x=>data.push([x.date.toLocaleString("en-NG"),x.order.trackingCode||x.order.id,x.order.name,x.order.phone,x.order.status,x.order.salesmanName||"Online / direct",x.revenue,x.paid,x.balance,x.cogs,x.profit]));
  const csv=data.map(row=>row.map(csvCell).join(",")).join("\r\n");
  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download="atemart-sales-report-"+$("reportFrom").value+"-to-"+$("reportTo").value+".csv";a.click();URL.revokeObjectURL(url);
