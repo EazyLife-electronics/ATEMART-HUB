@@ -257,6 +257,7 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <div class="tot"><span>Selected total</span><span id="total">₦0</span></div>
 <div class="hint">Tick the items you want to order now. Unticked items stay in your cart for later. Cart prices follow today’s price list, so totals can change. Delivery fee is confirmed on WhatsApp after you order.</div>
 <div class="hint" id="gh"></div>
+<div class="hint" id="cartSale" hidden><label for="cartClient">Selling as staff · Select an approved customer (optional for walk-in sales)</label><select id="cartClient" style="width:100%;margin-top:5px"><option value="">Walk-in / enter customer details</option></select></div>
 <input id="nm" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="ph" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
 <textarea id="ad" rows="2" placeholder="Delivery address in Ibadan" aria-label="Delivery address"></textarea>
@@ -283,6 +284,7 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <div class="qoq"><input id="qoQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity"><span class="mut" id="qoLine"></span></div>
 <div class="tot"><span>Total</span><span id="qoTot">₦0</span></div>
 <div class="hint" style="margin-top:6px">This is a separate order. Your cart is not changed. Delivery fee is confirmed on WhatsApp.</div>
+<div class="hint" id="qoSale" hidden><label for="qoClient">Selling as staff · Select an approved customer (optional for walk-in sales)</label><select id="qoClient" style="width:100%;margin-top:5px"><option value="">Walk-in / enter customer details</option></select></div>
 <div class="df" style="padding:12px 0 0;border:0">
 <input id="qn" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="qp" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
@@ -310,6 +312,7 @@ import { fold, buildProductIndex, searchProducts, suggestProducts } from "./sear
 import { WHATSAPP } from "./firebase-config.js";
 
 let P = [], cart = {}, cat = "All", term = "", user = null;
+let isAdmin = false, isSalesman = false, staffSale = false, sellerName = "", staffClients = [], selectedClient = null;
 let unsel = new Set();                                  // cart lines ticked off: kept for later, not ordered now
 let saved = { name: "", phone: "", address: "" };       // remembered name, phone and delivery address
 const nf = x => "₦" + Number(x).toLocaleString("en-NG");
@@ -369,6 +372,21 @@ else { $("cartWa").hidden = true; }
 
 /* ---------- Saved contact details (this device, and the account when signed in) ---------- */
 const FORMS = [["nm", "ph", "ad"], ["qn", "qp", "qa"]];
+const displayClientPhone = raw => { const d = String(raw || "").replace(/\D/g, ""); return d.startsWith("234") && d.length === 13 ? "0" + d.slice(3) : raw; };
+function renderSellerClients() {
+  ["cartSale", "qoSale"].forEach(id => { $(id).hidden = !staffSale; });
+  const options = '<option value="">Walk-in / enter customer details</option>' + staffClients.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + " · " + esc(c.shopName) + " · " + esc(displayClientPhone(c.phone)) + "</option>").join("");
+  ["cartClient", "qoClient"].forEach(id => { const el = $(id); if (el) el.innerHTML = options; });
+}
+function chooseSellerClient(id) {
+  selectedClient = staffClients.find(c => c.id === id) || null;
+  ["cartClient", "qoClient"].forEach(k => { if ($(k)) $(k).value = selectedClient ? selectedClient.id : ""; });
+  FORMS.forEach(f => {
+    const vals = selectedClient ? [selectedClient.name, displayClientPhone(selectedClient.phone), selectedClient.address] : (staffSale ? ["", "", ""] : [saved.name || (user ? user.displayName || "" : ""), saved.phone, saved.address]);
+    f.forEach((id, i) => { $(id).value = vals[i] || ""; $(id).disabled = !!selectedClient; });
+  });
+}
+["cartClient", "qoClient"].forEach(id => $(id).addEventListener("change", e => chooseSellerClient(e.target.value)));
 function fillContact() {
   FORMS.forEach(f => {
     [["name", f[0]], ["phone", f[1]], ["address", f[2]]].forEach(([k, id]) => {
@@ -777,6 +795,8 @@ const drawer = o => {
 
 /* ---------- Placing orders (cart and Order now share this) ---------- */
 async function placeOrder(lines, c, ui, note) {
+  const sellerClient = staffSale ? selectedClient : null;
+  if (sellerClient) c = { name: sellerClient.name, phone: sellerClient.phone, address: sellerClient.address };
   const items = lines.filter(l => find(l.id) && find(l.id).inStock !== false).map(l => {
     const p = find(l.id), lt = lineTotal(p, l.qty); return { id: l.id, name: p.name, unit: p.unit, qty: l.qty, price: avgUnit(p, l.qty), lineTotal: lt, breakdown: isPack(p) ? partsText(p, l.qty) : "" };
   });
@@ -785,7 +805,10 @@ async function placeOrder(lines, c, ui, note) {
   const pd = c.phone.replace(/\D/g, ""); if (pd.length < 10 || pd.length > 13) { ui.msg.textContent = "Enter a valid phone number, e.g. 0803 123 4567."; return false; }
   const total = r2(items.reduce((t, i) => t + i.lineTotal, 0)), code = newCode();
   const order = { name: c.name, phone: c.phone, address: c.address, items, total, status: "new", trackingCode: code, createdAt: serverTimestamp() };
-  if (user) { order.uid = user.uid; order.email = user.email; }
+  if (staffSale && user) {
+    order.createdByUid = user.uid; order.salesmanId = user.uid; order.salesmanName = sellerName;
+    if (sellerClient) { order.clientId = sellerClient.id; order.clientShopName = sellerClient.shopName; }
+  } else if (user) { order.uid = user.uid; order.email = user.email; }
   ui.btn.disabled = true; ui.msg.textContent = "Placing your order…";
   try {
     const batch = writeBatch(db);
@@ -794,7 +817,7 @@ async function placeOrder(lines, c, ui, note) {
     await batch.commit();
   } catch (err) { ui.msg.textContent = "Order could not be saved. Check your connection and try again."; ui.btn.disabled = false; return false; }
   ui.msg.textContent = ""; ui.btn.disabled = false;
-  remember(c); addCode(code, total); $("doneCopy").textContent = "Copy tracking code";
+  if (!staffSale) remember(c); addCode(code, total); $("doneCopy").textContent = "Copy tracking code";
   const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => i.breakdown ? `• ${i.name}: ${i.breakdown} = ${nf(i.lineTotal)}` : `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${c.name}\nPhone: ${c.phone}\nAddress: ${c.address}`;
   $("doneCode").textContent = code; $("doneNote").textContent = note;
   $("doneWa").href = waLink(text); $("doneWa").hidden = /X/.test(WHATSAPP);
@@ -842,19 +865,27 @@ function paintUser() {
 }
 // The Admin button only shows for a signed-in, verified account that the owner approved in Firestore (adminAccess/{uid}).
 // This only decides what is visible. The real protection is the Firestore rules and the admin page's own check.
-let isAdmin = false;
 async function checkAdmin(u) {
-  isAdmin = false;
+  isAdmin = false; isSalesman = false; staffSale = false; sellerName = ""; staffClients = []; selectedClient = null;
   try {
     if (u && u.emailVerified) {
-      const s = await getDoc(doc(db, "adminAccess", u.uid)), a = s.exists() ? s.data() : null;
+      const results = await Promise.all([getDoc(doc(db, "adminAccess", u.uid)), getDoc(doc(db, "staff", u.uid))]);
+      const a = results[0].exists() ? results[0].data() : null, st = results[1].exists() ? results[1].data() : null;
       isAdmin = !!a && a.role === "admin" && a.status === "approved";
+      isSalesman = !!st && st.role === "salesman" && st.status === "approved";
+      staffSale = isAdmin || isSalesman;
+      if (staffSale) {
+        sellerName = (isSalesman && st.name) || who(u);
+        const snap = isAdmin ? await getDocs(collection(db, "clients")) : await getDocs(query(collection(db, "clients"), where("salesmanId", "==", u.uid)));
+        staffClients = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.status === "verified").sort((x, y) => String(x.name).localeCompare(String(y.name)));
+      }
     }
-  } catch (_) { isAdmin = false; }
+  } catch (_) { isAdmin = false; isSalesman = false; staffSale = false; staffClients = []; }
   if (user === u || !u) $("adminBtn").hidden = !isAdmin;
+  renderSellerClients();
 }
 onAuthStateChanged(auth, async u => {
-  user = u; $("adminBtn").hidden = true; paintUser(); checkAdmin(u);
+  user = u; $("adminBtn").hidden = true; paintUser(); await checkAdmin(u);
   if (u) {
     try {
       const sn = await getDoc(doc(db, "customers", u.uid));
