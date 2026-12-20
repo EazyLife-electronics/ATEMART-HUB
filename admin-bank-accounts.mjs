@@ -1,6 +1,6 @@
 // Admin-only editor for the public bank transfer details shown at checkout.
 import { auth, db, onAuthStateChanged } from "./auth.js";
-import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let started = false, currentUid = null, loading = false;
@@ -22,7 +22,7 @@ async function render() {
   loading = true;
   root.textContent = "Loading bank account settings…";
   try {
-    const snap = await getDoc(doc(db, "publicSettings", "paymentAccounts"));
+    const snap = await getDoc(doc(db, "adminSettings", "paymentAccounts"));
     const data = snap.exists() ? snap.data() : {};
     const accounts = Array.isArray(data.accounts) ? data.accounts.slice(0, 2) : [];
     const a1 = accounts[0] || {}, a2 = accounts[1] || {};
@@ -68,9 +68,11 @@ async function save() {
   accounts.forEach(a => a.isDefault = !!defaultId && a.id === defaultId);
   button.disabled = true; error.textContent = "Saving…";
   try {
-    await setDoc(doc(db, "publicSettings", "paymentAccounts"), {
-      accounts, updatedAt: serverTimestamp(), updatedByUid: currentUid
-    });
+    const batch = writeBatch(db);
+    batch.set(doc(db, "adminSettings", "paymentAccounts"), { accounts, updatedAt: serverTimestamp(), updatedByUid: currentUid });
+    // Publish only active account details. Inactive account numbers remain admin-private.
+    batch.set(doc(db, "publicSettings", "paymentAccounts"), { accounts: accounts.filter(a => a.active), updatedAt: serverTimestamp(), updatedByUid: currentUid });
+    await batch.commit();
     error.textContent = "Payment accounts saved. New checkouts will use these details.";
     await render();
   } catch (e) {
