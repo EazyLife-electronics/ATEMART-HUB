@@ -11,6 +11,21 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/adminAccess/$(request.auth.uid)).data.status == 'approved';
     }
 
+    // ---- Staff (salesmen, delivery). Approved by an admin in the admin page. ----
+    function staffRec() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+    }
+    function isStaffRole(role) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && staffRec().status == 'approved'
+        && staffRec().role == role;
+    }
+    function cleanStr(v, n) {
+      return v is string && v.size() > 0 && v.size() <= n;
+    }
+
     // Both order documents must be present in the same atomic write, and their
     // public-safe summary fields must agree with the private order.
     function hasMatchingTracking(orderId) {
@@ -118,6 +133,65 @@ service cloud.firestore {
         && hasMatchingPrivateOrder(trackingCode);
 
       allow update, delete: if isAdmin();
+    }
+    // A person asks to join as staff; only an admin can approve, change the role, or suspend.
+    match /staff/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['name','phone','email','role','status','createdAt'])
+        && request.resource.data.keys().hasAll(['name','phone','email','role','status','createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role in ['salesman', 'delivery']
+        && cleanStr(request.resource.data.name, 120)
+        && cleanStr(request.resource.data.phone, 30)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        || (request.auth != null && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone'])
+            && cleanStr(request.resource.data.name, 120)
+            && cleanStr(request.resource.data.phone, 30));
+      allow delete: if isAdmin();
+    }
+
+    // Customers managed by salesmen. The document ID is the phone number (234 + 10 digits),
+    // so the same phone can never be registered twice.
+    match /clients/{clientId} {
+      // get also works for a phone nobody has registered yet, so a salesman can check for a duplicate.
+      allow get: if isAdmin()
+        || (isStaffRole('salesman') && (resource == null || resource.data.salesmanId == request.auth.uid));
+      allow list: if isAdmin()
+        || (isStaffRole('salesman') && resource.data.salesmanId == request.auth.uid);
+
+      allow create: if isStaffRole('salesman')
+        && clientId.matches('234[0-9]{10}')
+        && request.resource.data.keys().hasOnly(['name','shopName','phone','address','salesmanId','salesmanName','status','createdAt','updatedAt'])
+        && request.resource.data.keys().hasAll(['name','shopName','phone','address','salesmanId','salesmanName','status','createdAt','updatedAt'])
+        && request.resource.data.phone == clientId
+        && request.resource.data.salesmanId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && cleanStr(request.resource.data.name, 120)
+        && cleanStr(request.resource.data.shopName, 120)
+        && cleanStr(request.resource.data.address, 500)
+        && cleanStr(request.resource.data.salesmanName, 120)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // Salesmen: own customers only, name / shop / address only, never a blocked customer.
+      // Admin: everything (verify, block, reassign).
+      allow update: if isAdmin()
+        || (isStaffRole('salesman')
+            && resource.data.salesmanId == request.auth.uid
+            && resource.data.status != 'blocked'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','shopName','address','updatedAt'])
+            && cleanStr(request.resource.data.name, 120)
+            && cleanStr(request.resource.data.shopName, 120)
+            && cleanStr(request.resource.data.address, 500)
+            && request.resource.data.updatedAt == request.time);
+
+      allow delete: if isAdmin();
     }
   }
 }

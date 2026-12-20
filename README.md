@@ -55,3 +55,11 @@ Optional: create a second free Firebase project for testing and put its keys in 
 3. `feature/payment-details`: bank transfer details and payment status on orders
 4. `feature/stock-counts`: stock numbers that drop as orders are confirmed
 5. `feature/paystack`: card payments. This needs Firebase Cloud Functions, which require the pay-as-you-go plan (the free monthly allowance is usually enough for a small shop)
+
+## Staff (salesmen and delivery)
+
+- Staff open `staff.html`, sign in, and ask for access. They are stored in `staff/{uid}` with status `pending`.
+- An admin approves them in **admin.html → Staff** and chooses the role (`salesman` or `delivery`). Suspending removes access at once.
+- Salesmen add and edit their own customers (`clients/{phone}`). The phone number is the document ID, so a number can only be registered once. Salesmen cannot change the phone, verification status or owner, and cannot delete.
+- Admins verify, block, reassign and edit customers in **admin.html → Customers**, and can see possible duplicates.
+- After changing `firestore.rules`, paste them into Firestore → Rules → Publish **before** using the new pages.

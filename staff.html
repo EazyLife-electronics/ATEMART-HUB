@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ÀTẸMART HUB – Staff</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b6b21">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root{--g:#1b6b21;--o:#c2410c;--bg:#f6f7f4;--card:#fff;--ink:#16221a;--mut:#5b6a5f;--line:#dfe5dc;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--g:#5fbf68;--o:#ff9b6b;--bg:#0e1710;--card:#16231a;--ink:#eef4ec;--mut:#9db0a1;--line:#27382b;--on:#0e1710}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.w{max-width:760px;margin:auto;padding:16px}
+h1{color:var(--g);font-size:22px;margin:0}
+h2{font-size:18px;margin:20px 0 10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;margin-bottom:8px}
+input:disabled{opacity:.6}
+label{font-size:14px;color:var(--mut);display:block;margin-bottom:2px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--g);background:var(--g);color:var(--on);padding:10px 14px;font-weight:600;min-height:44px}
+button.sec{background:none;color:var(--g)}
+button:disabled{opacity:.6}
+.mut{color:var(--mut);font-size:14px}
+.err{color:var(--o);font-size:14px;min-height:1.2em}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+a.lnk,a.shoplink{display:inline-block;color:var(--g);font-weight:600;text-decoration:none;padding:9px 6px}
+a.lnk{border:1px solid var(--g);border-radius:999px;padding:8px 14px;font-size:14px}
+.bdg{display:inline-block;padding:1px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.bdg.ok{color:var(--g);border-color:var(--g)}.bdg.warn{color:#b45309;border-color:#b45309}.bdg.bad{color:#b91c1c;border-color:#b91c1c}
+@media (prefers-color-scheme:dark){.bdg.warn{color:#fbbf24;border-color:#fbbf24}.bdg.bad{color:#f87171;border-color:#f87171}}
+code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;word-break:break-all}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;z-index:10000;max-width:90vw;font-size:14px;text-align:center}
+:focus-visible{outline:3px solid #f9a61a;outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="w">
+<div class="top"><h1>ÀTẸMART HUB staff</h1>
+<div class="acts" style="margin:0"><a class="shoplink" href="./">← Shop</a><a class="shoplink" id="adminLink" href="admin.html" hidden>Admin</a><button class="sec" id="out" hidden>Sign out</button></div></div>
+
+<div id="bootErr" class="card err" role="alert" hidden style="margin-top:12px"></div>
+
+<section id="login" class="card" style="margin-top:20px;max-width:420px">
+<p>Salespeople and delivery staff sign in here. If you are new, sign in or create an account, then ask for access. An admin will approve you.</p>
+<button id="in">Sign in or create account</button>
+</section>
+
+<section id="gate" class="card" style="margin-top:20px;max-width:520px" hidden>
+<p id="gt"></p><div class="acts" id="gb"></div>
+</section>
+
+<section id="reqSec" class="card" style="margin-top:20px;max-width:520px" hidden>
+<h2 style="margin-top:0">Ask for staff access</h2>
+<p class="mut">Tell us who you are. An admin approves your request, then this page opens up for you.</p>
+<form id="reqF" novalidate>
+<label for="rn">Your full name</label><input id="rn" maxlength="120" autocomplete="name">
+<label for="rp">Your phone number</label><input id="rp" inputmode="tel" maxlength="30" autocomplete="tel">
+<label for="rr">What will you do?</label>
+<select id="rr"><option value="salesman">Sales: take orders for customers</option><option value="delivery">Delivery</option></select>
+<div class="err" id="rerr" role="status"></div>
+<button type="submit" id="rgo">Send request</button>
+</form>
+</section>
+
+<section id="app" hidden>
+<div class="item" style="margin-top:16px"><h2 style="margin:0">My customers</h2><button id="addNew" type="button">+ Add customer</button></div>
+
+<form id="cf" class="card" style="margin-top:12px" hidden novalidate>
+<h2 id="cft" style="margin-top:0">Add a customer</h2>
+<p class="mut">Every field is required. The phone number is the customer's unique ID, so it cannot be changed later and cannot be registered twice.</p>
+<label for="cn">Customer name</label><input id="cn" maxlength="120" autocomplete="off">
+<label for="cs">Shop or business name</label><input id="cs" maxlength="120" autocomplete="off">
+<label for="cp">Phone number</label><input id="cp" inputmode="tel" maxlength="20" autocomplete="off" placeholder="0803 123 4567">
+<label for="ca">Address</label><textarea id="ca" rows="2" maxlength="500" autocomplete="off"></textarea>
+<div class="err" id="cerr" role="status"></div>
+<div class="acts"><button type="submit" id="cgo">Save customer</button><button type="button" class="sec" id="ccancel">Cancel</button></div>
+</form>
+
+<label for="cq" style="margin-top:12px">Search my customers</label>
+<input id="cq" type="search" placeholder="Name, shop or phone" autocomplete="off">
+<div id="ccount" class="mut" aria-live="polite"></div>
+<div id="cl"></div>
+</section>
+</div>
+
+<div id="toast" role="status" hidden></div>
+
+<script>
+window.addEventListener("error", function(e){ var b=document.getElementById("bootErr"); if(b){ b.hidden=false; b.textContent="Page error: "+(e.message||"a script failed to load")+". Reload and try again."; } }, true);
+window.addEventListener("unhandledrejection", function(e){ var b=document.getElementById("bootErr"); if(b){ b.hidden=false; b.textContent="Startup error: "+((e.reason&&e.reason.message)||String(e.reason||"unknown")); } });
+</script>
+<script type="module">
+import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
+import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { fold } from "./search.js?v=20261220s";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let current = null, me = null, clients = [], unsub = null, editId = null, busy = false;
+
+const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
+function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
+function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
+const stop = () => { if (unsub) { unsub(); unsub = null; } };
+
+// Phone numbers are stored as 234 + 10 digits, e.g. 2348031234567. Returns null when it cannot be a Nigerian number.
+function normPhone(raw) {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("234") && d.length === 13) return d;
+  if (d.startsWith("0") && d.length === 11) return "234" + d.slice(1);
+  if (d.length === 10 && !d.startsWith("0")) return "234" + d;
+  return null;
+}
+const phoneShow = id => { const l = "0" + String(id).slice(3); return l.slice(0, 4) + " " + l.slice(4, 7) + " " + l.slice(7); };
+const sdate = ts => ts && ts.toDate ? ts.toDate().toLocaleDateString("en-NG") : "just now";
+
+onAuthStateChanged(auth, u => {
+  current = u; me = null; $("out").hidden = !u; $("adminLink").hidden = true; stop();
+  if (u) check(u); else show("login");
+});
+document.addEventListener("auth-profile", () => { if (current) check(current); });
+$("in").onclick = () => openAuth("in");
+$("out").onclick = () => signOut(auth);
+$("gb").onclick = async e => {
+  const d = e.target.dataset;
+  if (d.so) signOut(auth);
+  if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
+  if (d.rf) { try { await current.reload(); await current.getIdToken(true); } catch (_) {} check(current); }
+};
+
+async function check(u) {
+  stop();
+  if (!u.emailVerified) {
+    gate(`Verify your email to continue. We sent a link to <strong>${esc(u.email)}</strong>.`,
+      '<button data-rv="1">Resend link</button><button class="sec" data-rf="1">I’ve verified</button>');
+    return;
+  }
+  try {                                          // show the Admin link to approved admins
+    const a = await getDoc(doc(db, "adminAccess", u.uid));
+    $("adminLink").hidden = !(a.exists() && a.data().role === "admin" && a.data().status === "approved");
+  } catch (_) {}
+  let snap;
+  try { snap = await getDoc(doc(db, "staff", u.uid)); }
+  catch (e) { gate("Could not reach the database. Check your connection.", '<button data-rf="1">Try again</button><button class="sec" data-so="1">Sign out</button>'); return; }
+  if (!snap.exists()) { $("rn").value = $("rn").value || u.displayName || ""; show("reqSec"); return; }
+  me = snap.data();
+  if (me.status === "pending") {
+    gate(`Thanks, ${esc(me.name)}. Your request to join as <strong>${me.role === "delivery" ? "delivery staff" : "a salesman"}</strong> is waiting for admin approval.<br><br>Tell the admin to approve <strong>${esc(me.email)}</strong>.`,
+      '<button data-rf="1">Check again</button><button class="sec" data-so="1">Sign out</button>');
+    return;
+  }
+  if (me.status !== "approved") { gate("This staff account is not active. Please contact the admin.", '<button class="sec" data-so="1">Sign out</button>'); return; }
+  if (me.role === "salesman") { show("app"); watchClients(); return; }
+  gate(`You are approved as delivery staff, ${esc(me.name)}. Your deliveries page arrives in the next update.`, '<button class="sec" data-so="1">Sign out</button>');
+}
+
+/* ---- request access ---- */
+$("reqF").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("rn").value.trim(), phone = $("rp").value.trim(), role = $("rr").value;
+  if (!name || !phone) { $("rerr").textContent = "Enter your name and phone number."; return; }
+  if (!normPhone(phone)) { $("rerr").textContent = "Enter a valid phone number, e.g. 0803 123 4567."; return; }
+  $("rgo").disabled = true; $("rerr").textContent = "";
+  try {
+    await setDoc(doc(db, "staff", current.uid), { name, phone, email: current.email, role, status: "pending", createdAt: serverTimestamp() });
+    check(current);
+  } catch (_) { $("rerr").textContent = "Could not send your request. Check your connection and try again."; }
+  $("rgo").disabled = false;
+};
+
+/* ---- my customers (live, so an admin's verification shows up straight away) ---- */
+function watchClients() {
+  stop();
+  unsub = onSnapshot(query(collection(db, "clients"), where("salesmanId", "==", current.uid)), snap => {
+    clients = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds ?? 9e12) - (a.createdAt?.seconds ?? 9e12));
+    render();
+  }, () => { $("cl").innerHTML = '<p class="mut">Could not load your customers. Ask the admin to confirm the latest rules are published.</p>'; });
+}
+const BADGE = { pending: ["warn", "Awaiting verification"], verified: ["ok", "Verified"], blocked: ["bad", "Blocked"] };
+function render() {
+  const q = fold($("cq").value), pend = clients.filter(c => c.status === "pending").length;
+  const list = q ? clients.filter(c => fold([c.name, c.shopName, c.phone].join(" ")).includes(q)) : clients;
+  $("ccount").textContent = !clients.length ? "" : `${list.length} of ${clients.length} customer(s)${pend ? " · " + pend + " awaiting verification" : ""}`;
+  $("cl").innerHTML = !clients.length ? '<p class="mut">No customers yet. Tap “Add customer” to register your first one.</p>'
+    : !list.length ? '<p class="mut">No customer matches that search.</p>'
+    : list.map(c => {
+      const [cls, lab] = BADGE[c.status] || ["", c.status];
+      return `<div class="card"><div class="item"><strong>${esc(c.name)} · ${esc(c.shopName)}</strong><span class="bdg ${cls}">${esc(lab)}</span></div>
+<div class="mut">${esc(phoneShow(c.phone))} · ${esc(c.address)}</div>
+<div class="mut">Added ${esc(sdate(c.createdAt))}</div>
+<div class="acts"><a class="lnk" href="tel:+${esc(c.phone)}">Call</a>${c.status === "blocked" ? '<span class="mut">Blocked. Contact the admin.</span>' : `<button class="sec" data-e="${esc(c.id)}">Edit</button>`}</div></div>`;
+    }).join("");
+}
+$("cq").addEventListener("input", render);
+
+/* ---- add / edit ---- */
+function openForm() { $("cf").hidden = false; $("addNew").hidden = true; $("cf").scrollIntoView({ behavior: "smooth", block: "start" }); }
+function closeForm() { $("cf").hidden = true; $("addNew").hidden = false; }
+function resetForm() { editId = null; $("cf").reset(); $("cp").disabled = false; $("cft").textContent = "Add a customer"; $("cerr").textContent = ""; }
+$("addNew").onclick = () => { resetForm(); openForm(); $("cn").focus(); };
+$("ccancel").onclick = () => { resetForm(); closeForm(); };
+$("cl").onclick = e => {
+  const c = clients.find(x => x.id === (e.target.dataset || {}).e); if (!c) return;
+  resetForm(); editId = c.id;
+  $("cn").value = c.name; $("cs").value = c.shopName; $("cp").value = phoneShow(c.phone); $("cp").disabled = true; $("ca").value = c.address;
+  $("cft").textContent = "Edit customer"; openForm();
+};
+$("cf").onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  const name = $("cn").value.trim(), shopName = $("cs").value.trim(), address = $("ca").value.trim(), err = t => { $("cerr").textContent = t; };
+  if (!name || !shopName || !address || (!editId && !$("cp").value.trim())) return err("Fill in every field. All customer details are required.");
+  busy = true; $("cgo").disabled = true; $("cgo").textContent = "Saving…"; err("");
+  try {
+    if (editId) {
+      await updateDoc(doc(db, "clients", editId), { name, shopName, address, updatedAt: serverTimestamp() });
+      toast("Customer updated");
+    } else {
+      const id = normPhone($("cp").value);
+      if (!id) return err("Enter a valid Nigerian phone number, e.g. 0803 123 4567.");
+      try {                                       // exact duplicate? (another salesman's customer answers with permission-denied)
+        const ex = await getDoc(doc(db, "clients", id));
+        if (ex.exists()) return err(`You already have this customer: ${ex.data().name} (${ex.data().shopName}).`);
+      } catch (x) {
+        if (x.code === "permission-denied") return err("This phone number is already registered to another salesman or is being reviewed. Ask the admin.");
+        throw x;
+      }
+      const key = fold(name) + "|" + fold(shopName), sim = clients.find(c => fold(c.name) + "|" + fold(c.shopName) === key);
+      if (sim && !confirm(`You already have “${sim.name}” at “${sim.shopName}” with another phone number. Add this one anyway?`)) return;
+      await setDoc(doc(db, "clients", id), { name, shopName, phone: id, address, salesmanId: current.uid, salesmanName: me.name, status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      toast("Customer added");
+    }
+    resetForm(); closeForm();
+  } catch (_) { err("Could not save. Check your connection and try again."); }
+  finally { busy = false; $("cgo").disabled = false; $("cgo").textContent = "Save customer"; }
+};
+</script>
+</body>
+</html>

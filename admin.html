@@ -39,6 +39,14 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 .trw input{margin:0}
 .trw button{padding:9px 14px}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;z-index:10000;max-width:90vw;font-size:14px;text-align:center}
+.tabs{flex-wrap:wrap}
+.bdg{display:inline-block;padding:1px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.bdg.ok{color:var(--g);border-color:var(--g)}.bdg.warn{color:#b45309;border-color:#b45309}.bdg.bad{color:#b91c1c;border-color:#b91c1c}
+@media (prefers-color-scheme:dark){.bdg.warn{color:#fbbf24;border-color:#fbbf24}.bdg.bad{color:#f87171;border-color:#f87171}}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.acts select{width:auto;margin:0;max-width:100%}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:18px;width:min(420px,calc(100% - 24px))}
+dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
@@ -46,6 +54,17 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <div class="top"><h1>ÀTẸMART HUB admin</h1><div style="display:flex;gap:8px;align-items:center"><a class="shoplink" href="./">← Shop</a><button class="sec" id="out" hidden>Sign out</button></div></div>
 
 <div id="toast" role="status" hidden></div>
+<dialog id="clientDlg" aria-labelledby="cdT"><h2 id="cdT" style="margin:0 0 10px">Edit customer</h2>
+<label for="cdN">Name</label><input id="cdN" maxlength="120">
+<label for="cdS">Shop name</label><input id="cdS" maxlength="120">
+<label for="cdA">Address</label><textarea id="cdA" rows="3" maxlength="500"></textarea>
+<div class="mut">Phone <strong id="cdP"></strong> cannot be changed. To use another number, add the customer again.</div>
+<div class="err" id="cdE" role="status"></div>
+<div class="acts"><button type="button" id="cdSave">Save</button><button type="button" class="sec" id="cdCancel">Cancel</button></div></dialog>
+<dialog id="blockDlg" aria-labelledby="bdT"><h2 id="bdT" style="margin:0 0 10px">Block customer</h2>
+<p id="bdWho" class="mut"></p>
+<label for="bdR">Reason (only admins see this)</label><textarea id="bdR" rows="3" maxlength="300" placeholder="e.g. Fake details, repeated registration"></textarea>
+<div class="acts"><button type="button" class="del" id="bdGo">Block</button><button type="button" class="sec" id="bdCancel">Cancel</button></div></dialog>
 <div id="adminBootError" class="card err" role="alert" hidden style="margin-top:12px"></div>
 <section id="login" class="card" style="margin-top:20px;max-width:420px">
 <p>Sign in with Google or your email. You can also create an account here.</p>
@@ -58,7 +77,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </section>
 
 <section id="app" hidden>
-<div class="tabs"><button id="t1">Products</button><button class="sec" id="t2">Orders</button></div>
+<div class="tabs"><button id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button></div>
 
 <div id="pv">
 <button id="addNew" type="button" style="margin-top:14px">+ Add a product</button>
@@ -107,6 +126,17 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <div id="pl"></div>
 </div>
 
+<div id="cv" hidden><h2>Customers</h2>
+<label for="clientSearch">Search customers</label>
+<input id="clientSearch" type="search" placeholder="Name, shop, phone, address, salesman…">
+<label for="clientSalesman">Salesman</label>
+<select id="clientSalesman"><option value="">All salesmen</option></select>
+<div id="clientChips"></div><div id="clientCount" class="mut" aria-live="polite"></div><div id="clientList"></div></div>
+
+<div id="sv" hidden><h2>Staff</h2>
+<p class="mut">People request access on the staff page (<code>staff.html</code>) after signing in. Approve them here and choose their role.</p>
+<div id="stL"></div></div>
+
 <div id="ov" hidden><h2>Orders</h2>
 <label for="orderSearch">Search orders</label>
 <input id="orderSearch" type="search" placeholder="Name, phone, tracking code, item, “today”, “delivered”, “over 50000”…">
@@ -149,7 +179,7 @@ function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = but
 
 onAuthStateChanged(auth, u => {
   current = u; $("out").hidden = !u;
-  if (u) check(u); else { if (unsubOrders) { unsubOrders(); unsubOrders = null; } show("login"); }
+  if (u) check(u); else { if (unsubOrders) { unsubOrders(); unsubOrders = null; } if (unsubStaff) { unsubStaff(); unsubStaff = null; } if (unsubClients) { unsubClients(); unsubClients = null; } show("login"); }
 });
 document.addEventListener("auth-profile", () => { if (current) check(current); });
 
@@ -168,7 +198,7 @@ To approve it, create the document <code>adminAccess/${esc(u.uid)}</code> in Fir
     else gate("Could not reach the database. Check your connection and refresh.", "");
     return;
   }
-  show("app"); loadProducts();
+  show("app"); loadProducts(); watchStaff(); watchClients();
 }
 
 $("in").onclick = () => openAuth("in");
@@ -179,8 +209,9 @@ $("gate").onclick = async e => {
   if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
-$("t1").onclick = () => tab(true); $("t2").onclick = () => tab(false);
-function tab(p) { $("pv").hidden = !p; $("ov").hidden = p; $("t1").className = p ? "" : "sec"; $("t2").className = p ? "sec" : ""; }
+const VIEWS = { t1: "pv", t2: "ov", t3: "cv", t4: "sv" };
+function tab(id) { Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; }); }
+Object.keys(VIEWS).forEach(b => { $(b).onclick = () => tab(b); });
 
 /* ---------- Products ---------- */
 function renderProductManager() {
@@ -557,6 +588,128 @@ $("pl").onclick = async e => {
       catch (_) { toast("Could not delete. Try again."); }
     }
   }
+};
+
+
+/* ---------- Staff and customers (admin) ---------- */
+let staff = [], clients = [], unsubStaff = null, unsubClients = null, cfilter = "all", editClient = null, blockClient = null;
+const fold2 = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+const phoneShow = id => { const l = "0" + String(id).slice(3); return l.slice(0, 4) + " " + l.slice(4, 7) + " " + l.slice(7); };
+const sdate = ts => ts && ts.toDate ? ts.toDate().toLocaleDateString("en-NG") : "just now";
+const salesmen = () => staff.filter(s => s.role === "salesman" && s.status === "approved");
+
+function watchStaff() {
+  if (unsubStaff) unsubStaff();
+  unsubStaff = onSnapshot(collection(db, "staff"), snap => {
+    staff = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderStaff(); fillSalesmanFilter(); renderClients();
+  }, () => { $("stL").innerHTML = '<p class="mut">Could not load staff. Publish the latest Firestore rules first.</p>'; });
+}
+function watchClients() {
+  if (unsubClients) unsubClients();
+  unsubClients = onSnapshot(query(collection(db, "clients"), orderBy("createdAt", "desc")), snap => {
+    clients = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderClients();
+  }, () => { $("clientList").innerHTML = '<p class="mut">Could not load customers. Publish the latest Firestore rules first.</p>'; });
+}
+
+/* Staff */
+const SBADGE = { pending: ["warn", "Waiting for approval"], approved: ["ok", "Approved"], suspended: ["bad", "Suspended"] };
+function renderStaff() {
+  const pend = staff.filter(s => s.status === "pending").length;
+  $("t4").textContent = pend ? `Staff (${pend} new)` : "Staff";
+  const order = { pending: 0, approved: 1, suspended: 2 };
+  const list = staff.slice().sort((x, y) => (order[x.status] ?? 3) - (order[y.status] ?? 3) || String(x.name).localeCompare(String(y.name)));
+  $("stL").innerHTML = list.length ? list.map(s => {
+    const [cls, lab] = SBADGE[s.status] || ["", s.status];
+    const btn = s.status === "pending" ? `<button data-sid="${esc(s.id)}" data-sv="approved">Approve</button><button class="del" data-sid="${esc(s.id)}" data-sv="suspended">Reject</button>`
+      : s.status === "approved" ? `<button class="del" data-sid="${esc(s.id)}" data-sv="suspended">Suspend</button>`
+      : `<button data-sid="${esc(s.id)}" data-sv="approved">Reinstate</button>`;
+    return `<div class="card"><div class="item"><strong>${esc(s.name)}</strong><span class="bdg ${cls}">${esc(lab)}</span></div>
+<div class="mut">${esc(s.email)} · ${esc(s.phone)}</div>
+<div class="acts"><select data-sr="${esc(s.id)}" aria-label="Role for ${esc(s.name)}"><option value="salesman" ${s.role === "salesman" ? "selected" : ""}>Salesman</option><option value="delivery" ${s.role === "delivery" ? "selected" : ""}>Delivery</option></select>${btn}</div></div>`;
+  }).join("") : '<p class="mut">No staff yet. People request access on staff.html after signing in.</p>';
+}
+$("stL").onclick = async e => {
+  const b = e.target.closest("[data-sid]"); if (!b) return;
+  const s = staff.find(x => x.id === b.dataset.sid); if (!s) return;
+  if (b.dataset.sv === "suspended" && s.status === "approved" && !confirm(`Suspend ${s.name}? They lose access immediately.`)) return;
+  try { await updateDoc(doc(db, "staff", s.id), { status: b.dataset.sv, approvedAt: serverTimestamp(), approvedBy: current.uid }); toast(`${s.name}: ${b.dataset.sv}`); }
+  catch (_) { toast("Could not update. Try again."); }
+};
+$("stL").onchange = async e => {
+  const id = e.target.dataset.sr; if (!id) return;
+  try { await updateDoc(doc(db, "staff", id), { role: e.target.value }); toast("Role updated"); }
+  catch (_) { toast("Could not update. Try again."); }
+};
+
+/* Customers */
+const CBADGE = { pending: ["warn", "Awaiting verification"], verified: ["ok", "Verified"], blocked: ["bad", "Blocked"] };
+function dupSet() {                 // customers that share a shop name, or the same name and address start, with another
+  const m = {}, keys = c => [fold2(c.shopName) && "s:" + fold2(c.shopName), fold2(c.name) && "n:" + fold2(c.name) + "|" + fold2(c.address).slice(0, 20)].filter(Boolean);
+  clients.forEach(c => keys(c).forEach(k => { m[k] = (m[k] || 0) + 1; }));
+  return new Set(clients.filter(c => keys(c).some(k => m[k] > 1)).map(c => c.id));
+}
+function fillSalesmanFilter() {
+  const cur = $("clientSalesman").value;
+  $("clientSalesman").innerHTML = '<option value="">All salesmen</option>' + salesmen().map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  $("clientSalesman").value = cur;
+}
+function renderClients() {
+  const dups = dupSet(), q = fold2($("clientSearch").value), sm = $("clientSalesman").value;
+  const counts = { all: clients.length, pending: 0, verified: 0, blocked: 0, dup: dups.size };
+  clients.forEach(c => { if (counts[c.status] !== undefined) counts[c.status]++; });
+  $("t3").textContent = counts.pending ? `Customers (${counts.pending} to verify)` : "Customers";
+  $("clientChips").innerHTML = [["all", "All"], ["pending", "To verify"], ["verified", "Verified"], ["blocked", "Blocked"], ["dup", "Possible duplicates"]].map(([k, l]) => `<button type="button" class="chipb${cfilter === k ? " on" : ""}" data-cf="${k}">${l} (${counts[k]})</button>`).join("");
+  let items = clients;
+  if (cfilter === "dup") items = items.filter(c => dups.has(c.id)); else if (cfilter !== "all") items = items.filter(c => c.status === cfilter);
+  if (sm) items = items.filter(c => c.salesmanId === sm);
+  if (q) items = items.filter(c => fold2([c.name, c.shopName, c.phone, c.address, c.salesmanName].join(" ")).includes(q));
+  $("clientCount").textContent = `${items.length} of ${clients.length} customer(s)`;
+  const opts = salesmen().map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  $("clientList").innerHTML = !clients.length ? '<p class="mut">No customers yet. Salesmen add them from the staff page.</p>' : !items.length ? '<p class="mut">No customers match.</p>' : items.map(c => {
+    const [cls, lab] = CBADGE[c.status] || ["", c.status], id = esc(c.id), tel = "+" + esc(c.phone);
+    const act = c.status === "verified" ? "" : c.status === "blocked" ? `<button data-cv="${id}" data-op="unblock">Unblock</button>` : `<button data-cv="${id}" data-op="verify">Verify</button>`;
+    return `<div class="card"><div class="item"><strong>${esc(c.name)} · ${esc(c.shopName)}</strong><span class="bdg ${cls}">${esc(lab)}</span></div>
+<div class="mut">${esc(phoneShow(c.phone))} · ${esc(c.address)}</div>
+<div class="mut">Salesman: ${esc(c.salesmanName)} · Added ${esc(sdate(c.createdAt))}${dups.has(c.id) ? " · ⚠ Possible duplicate" : ""}${c.status === "blocked" && c.blockReason ? " · Reason: " + esc(c.blockReason) : ""}</div>
+<div class="acts"><a class="lnk" href="${tel.replace("+", "tel:+")}">Call</a>${act}${c.status !== "blocked" ? `<button class="del" data-cv="${id}" data-op="block">Block</button>` : ""}<button class="sec" data-cv="${id}" data-op="edit">Edit</button>
+<select data-cr="${id}" aria-label="Reassign ${esc(c.name)}"><option value="">Reassign to…</option>${opts}</select><button class="del" data-cv="${id}" data-op="delete">Delete</button></div></div>`;
+  }).join("");
+}
+$("clientSearch").addEventListener("input", renderClients);
+$("clientSalesman").addEventListener("change", renderClients);
+$("clientChips").onclick = e => { const k = e.target.dataset.cf; if (!k) return; cfilter = k; renderClients(); };
+$("clientList").onclick = async e => {
+  const b = e.target.closest("[data-cv]"); if (!b) return;
+  const c = clients.find(x => x.id === b.dataset.cv); if (!c) return;
+  const op = b.dataset.op;
+  try {
+    if (op === "verify") { await updateDoc(doc(db, "clients", c.id), { status: "verified", verifiedAt: serverTimestamp(), verifiedBy: current.uid, blockReason: "" }); toast("Customer verified"); }
+    if (op === "unblock") { await updateDoc(doc(db, "clients", c.id), { status: "pending", blockReason: "" }); toast("Unblocked. Verify again when ready."); }
+    if (op === "block") { blockClient = c; $("bdWho").textContent = `${c.name} · ${c.shopName} (${phoneShow(c.phone)})`; $("bdR").value = ""; $("blockDlg").showModal(); }
+    if (op === "edit") { editClient = c; $("cdN").value = c.name; $("cdS").value = c.shopName; $("cdA").value = c.address; $("cdP").textContent = phoneShow(c.phone); $("cdE").textContent = ""; $("clientDlg").showModal(); }
+    if (op === "delete" && confirm(`Delete ${c.name} (${c.shopName})?\n\nThis removes the customer record. If they are a fake or a mistake, Block is usually better because it keeps the history.`)) { await deleteDoc(doc(db, "clients", c.id)); toast("Customer deleted"); }
+  } catch (_) { toast("Could not update. Try again."); }
+};
+$("clientList").onchange = async e => {
+  const id = e.target.dataset.cr, sid = e.target.value; if (!id || !sid) return;
+  const s = staff.find(x => x.id === sid), c = clients.find(x => x.id === id); if (!s || !c) return;
+  if (!confirm(`Move ${c.name} to ${s.name}?`)) { renderClients(); return; }
+  try { await updateDoc(doc(db, "clients", id), { salesmanId: s.id, salesmanName: s.name, reassignedAt: serverTimestamp() }); toast("Reassigned to " + s.name); }
+  catch (_) { toast("Could not reassign. Try again."); renderClients(); }
+};
+$("cdCancel").onclick = () => $("clientDlg").close();
+$("cdSave").onclick = async () => {
+  const name = $("cdN").value.trim(), shopName = $("cdS").value.trim(), address = $("cdA").value.trim();
+  if (!name || !shopName || !address) { $("cdE").textContent = "Name, shop name and address are all required."; return; }
+  try { await updateDoc(doc(db, "clients", editClient.id), { name, shopName, address, updatedAt: serverTimestamp() }); $("clientDlg").close(); toast("Customer updated"); }
+  catch (_) { $("cdE").textContent = "Could not save. Try again."; }
+};
+$("bdCancel").onclick = () => $("blockDlg").close();
+$("bdGo").onclick = async () => {
+  try { await updateDoc(doc(db, "clients", blockClient.id), { status: "blocked", blockReason: $("bdR").value.trim(), blockedAt: serverTimestamp(), blockedBy: current.uid }); $("blockDlg").close(); toast("Customer blocked"); }
+  catch (_) { $("bdR").placeholder = "Could not block. Try again."; }
 };
 
 /* ---------- Orders (live: new orders appear without refreshing) ---------- */
