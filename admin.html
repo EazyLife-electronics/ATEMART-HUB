@@ -77,7 +77,9 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </section>
 
 <section id="app" hidden>
-<div class="tabs"><button id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t6">Purchases</button></div>
+<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t6">Purchases</button></div>
+
+<div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals include approved orders only.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div></div>
 
 <div id="pv">
 <button id="addNew" type="button" style="margin-top:14px">+ Add a product</button>
@@ -203,7 +205,7 @@ To approve it, create the document <code>adminAccess/${esc(u.uid)}</code> in Fir
     else gate("Could not reach the database. Check your connection and refresh.", "");
     return;
   }
-  show("app"); loadProducts(); watchStaff(); watchClients();
+  show("app"); tab("t0"); renderDashboard(); loadProducts(); watchStaff(); watchClients();
 }
 
 $("in").onclick = () => openAuth("in");
@@ -214,9 +216,49 @@ $("gate").onclick = async e => {
   if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
-const VIEWS = { t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t6: "pu" };
+const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t6: "pu" };
 function tab(id) { Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; }); if (id === "t5") initInventory(); if (id === "t6") initPurchases(); }
 Object.keys(VIEWS).forEach(b => { $(b).onclick = () => tab(b); });
+
+function orderDate(o) {
+  const v=o.createdAt;
+  if(!v)return null;
+  if(typeof v.toDate==="function")return v.toDate();
+  const d=v instanceof Date?v:new Date(v);
+  return Number.isNaN(d.getTime())?null:d;
+}
+function renderDashboard() {
+  const el=$("dashMetrics"); if(!el)return;
+  const now=new Date(), today=now.toLocaleDateString("en-CA"), month=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  const approved=orders.filter(o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase()));
+  const revenue=arr=>arr.reduce((s,o)=>s+(Number(o.total)||0),0);
+  const todayOrders=approved.filter(o=>{const d=orderDate(o);return d&&d.toLocaleDateString("en-CA")===today;});
+  const monthOrders=approved.filter(o=>{const d=orderDate(o);return d&&d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")===month;});
+  const pending=orders.filter(o=>o.status==="new").length, delivery=orders.filter(o=>o.status==="dispatched").length;
+  const cards=[
+    ["Today's approved sales",nf(revenue(todayOrders))],
+    ["This month's approved sales",nf(revenue(monthOrders))],
+    ["Awaiting approval",pending],
+    ["Out for delivery",delivery],
+    ["Approved orders",approved.length],
+    ["Products in catalogue",products.length]
+  ];
+  el.innerHTML=cards.map(x=>'<div class="card"><div class="mut">'+esc(x[0])+'</div><h2 style="margin:4px 0">'+esc(x[1])+'</h2></div>').join("");
+  const best=new Map(), staff=new Map();
+  approved.forEach(o=>{
+    (o.items||[]).forEach(i=>{
+      const id=String(i.id||i.name||"Unknown"), row=best.get(id)||{name:i.name||"Product",qty:0,sales:0};
+      row.qty+=Number(i.qty)||0;row.sales+=Number(i.lineTotal)||((Number(i.qty)||0)*(Number(i.price)||0));best.set(id,row);
+    });
+    const key=o.salesmanId||"direct", label=o.salesmanName||(o.createdByUid?"Staff sale":"Online / direct");
+    const row=staff.get(key)||{name:label,orders:0,sales:0};row.orders++;row.sales+=Number(o.total)||0;staff.set(key,row);
+  });
+  const top=[...best.values()].sort((a,b)=>b.qty-a.qty).slice(0,5);
+  $("dashProducts").innerHTML=top.map((x,i)=>'<div class="mq"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' sold</span><span class="mut">'+moneyDash(x.sales)+'</span></div>').join("")||'<p class="mut">No approved sales yet. Product performance will appear here.</p>';
+  const sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
+  $("dashStaff").innerHTML=sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' approved order(s)</span><span class="mut">'+moneyDash(x.sales)+'</span></div>').join("")||'<p class="mut">No approved sales yet.</p>';
+}
+const moneyDash=n=>nf(n);
 
 /* ---------- Products ---------- */
 function renderProductManager() {
@@ -234,7 +276,7 @@ async function loadProducts() {
   const s = await getDocs(query(collection(db, "products"), orderBy("name")));
   products = s.docs.map(d => ({ id: d.id, ...d.data() }));
   pIdx = buildProductIndex(products);
-  renderProductManager(); loadMisses();
+  renderProductManager(); renderDashboard(); loadMisses();
 }
 
 /* ---------- Teach the search ---------- */
@@ -729,7 +771,7 @@ function watchOrders() {
     let first = true;
     unsubOrders = onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
       orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      oIdx = buildOrderIndex(orders); renderOrders();
+      oIdx = buildOrderIndex(orders); renderOrders(); renderDashboard();
       if (first) { first = false; resolve(); }
     }, err => { if (first) { first = false; reject(err); } });
   });
