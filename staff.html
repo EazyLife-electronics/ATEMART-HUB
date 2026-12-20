@@ -88,7 +88,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <div id="cl"></div>
 </section>
 
-<section id="deliveryApp" hidden>
+<section id="deliveryWork" hidden>
 <div id="deliveryDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My delivery performance</h2><p class="mut">Your delivery activity will appear here.</p></div>
 <h2>My deliveries</h2>
 <p class="mut">Orders assigned to you appear here. Contact the customer, deliver the order, then update its delivery status.</p>
@@ -111,7 +111,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, deliveryOrders = [], salesOrders = [], editId = null, busy = false;
 
-const show = id => ["login", "gate", "reqSec", "app", "deliveryApp"].forEach(x => { $(x).hidden = x !== id; });
+const show = id => ["login", "gate", "reqSec", "app", "deliveryWork"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
 const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } deliveryOrders = []; salesOrders = []; };
@@ -163,12 +163,12 @@ async function check(u) {
     return;
   }
   if (me.status !== "approved") { gate("This staff account is not active. Please contact the admin.", '<button class="sec" data-so="1">Sign out</button>'); return; }
-  if (me.role === "salesman") { show("app"); watchClients(); watchSalesPerformance(); return; }
-  if (me.role === "delivery") { show("deliveryApp"); watchMyDeliveries(); return; }
+  if (me.role === "salesman") { show("app"); $("deliveryWork").hidden = false; watchClients(); watchSalesPerformance(); watchMyDeliveries(); return; }
+  if (me.role === "delivery") { show("deliveryWork"); watchMyDeliveries(); return; }
   gate("This staff role does not have a page yet. Contact the admin.", '<button class="sec" data-so="1">Sign out</button>');
 }
 
-/* ---- delivery staff work queue ---- */
+/* ---- delivery work queue: available to approved delivery staff and salesmen ---- */
 function watchSalesPerformance() {
   if (unsubSales) { unsubSales(); unsubSales = null; }
   unsubSales = onSnapshot(query(collection(db, "orders"), where("salesmanId", "==", current.uid)), snap => {
