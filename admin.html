@@ -799,10 +799,19 @@ function renderOrders() {
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
 <div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.clientId ? phoneShow(o.phone) : o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : (o.createdByUid ? " · staff sale" : " · guest")}${o.clientShopName ? " · Shop: " + esc(o.clientShopName) : ""}${o.salesmanName ? " · Sold by: " + esc(o.salesmanName) : ""}</div>
 <div>${(o.items || []).map(i => (i.breakdown ? `${esc(i.name)}: ${esc(i.breakdown)} = ${nf(i.lineTotal)}` : `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`)).join("<br>")}</div>
-<div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a></div></div>`;
+<div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a><button type="button" class="sec" data-print="${esc(o.id)}">Print order slip</button></div></div>`;
   }).join("");
 }
 $("orderSearch").addEventListener("input", renderOrders);
+$("ol").addEventListener("click", e => {
+  const btn=e.target.closest("[data-print]"); if(!btn)return;
+  const o=orders.find(x=>x.id===btn.dataset.print); if(!o)return;
+  const w=window.open("","_blank","width=760,height=800"); if(!w){alert("Allow pop-ups to print the order slip.");return;}
+  const code=o.trackingCode||o.id, date=orderDate(o);
+  const rows=(o.items||[]).map(i=>'<tr><td>'+esc(i.name||"Product")+(i.breakdown?'<small>'+esc(i.breakdown)+'</small>':'')+'</td><td>'+Number(i.qty||0)+'</td><td>'+nf(i.price)+'</td><td>'+nf(i.lineTotal??((Number(i.qty)||0)*(Number(i.price)||0)))+'</td></tr>').join("");
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>ÀtẹMart order '+esc(code)+'</title><style>body{font:14px Arial,sans-serif;color:#17231a;padding:28px;max-width:720px;margin:auto}h1{color:#064b29;margin:0}small{display:block;color:#666}p{margin:6px 0}.meta{background:#f4f7f3;padding:12px;border-radius:8px;margin:18px 0}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px 6px;border-bottom:1px solid #ddd;text-align:left}th:last-child,td:last-child{text-align:right}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:18px}.foot{margin-top:30px;color:#68766b;font-size:12px}</style></head><body><h1>ÀtẹMart</h1><p>Order slip</p><div class="meta"><strong>Tracking: '+esc(code)+'</strong><p>Date: '+esc(date?date.toLocaleString("en-NG"):"")+'</p><p>Status: '+esc(o.status||"new")+'</p><p>Customer: '+esc(o.name||"")+'</p><p>Phone: '+esc(o.phone||"")+'</p><p>Delivery address: '+esc(o.address||"")+'</p>'+(o.clientShopName?'<p>Shop: '+esc(o.clientShopName)+'</p>':'')+(o.salesmanName?'<p>Sold by: '+esc(o.salesmanName)+'</p>':'')+'</div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Order total: '+nf(o.total)+'</div><div class="foot">Thank you for shopping with ÀtẹMart. This is an order summary, not a proof of payment.</div><script>window.onload=()=>setTimeout(()=>window.print(),200);</script></body></html>');
+  w.document.close();
+});
 $("statusChips").onclick = e => { const k = e.target.dataset.sf; if (!k) return; sfilter = k; renderOrders(); };
 $("ol").onchange = async e => {
   const code = e.target.dataset.s; if (!code) return;
