@@ -91,6 +91,8 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <textarea id="im" rows="3" placeholder="Uploaded ImageKit links will appear here"></textarea>
 <div id="savedImagePreview" class="mut" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
 <label for="em2">Emoji (shown when there is no photo)</label><input id="em2" placeholder="🌾">
+<label><input id="pk" type="checkbox" style="width:auto;margin-right:6px">Price by packs (each full pack gets its own price)</label>
+<div class="mut" id="packPreview" style="margin:-2px 0 10px"></div>
 <label><input id="st" type="checkbox" checked style="width:auto;margin-right:6px">In stock</label>
 <div class="err" id="ferr" role="status"></div>
 <button type="submit" id="fs">Save product</button>
@@ -187,7 +189,7 @@ function renderProductManager() {
   const fix = r.corrections && r.corrections.length ? ` · showing results for <b>${esc(r.corrections.map(c => c.to).join(", "))}</b>` : "";
   $("productManagerCount").innerHTML = q ? `${r.total} ${r.closest ? "closest match(es)" : "match(es)"} · ${products.length} total${fix}` : `${products.length} product(s)`;
   $("pl").innerHTML = r.items.length ? r.items.map(p => `<div class="card item"><div><strong>${esc(p.emoji || "")} ${esc(p.name)}</strong>
-<div class="mut">${esc(p.category)} · ${p.tiers.map(t => t.min + "+: " + nf(t.price)).join(", ")} per ${esc(p.unit)}${p.inStock === false ? " · Out of stock" : ""}</div></div>
+<div class="mut">${esc(p.category)} · ${p.tiers.map(t => t.min + "+: " + nf(t.price)).join(", ")} per ${esc(p.unit)}${p.pricingMode === "pack" ? " · Pack pricing" : ""}${p.inStock === false ? " · Out of stock" : ""}</div></div>
 <div><button class="sec" data-st="${esc(p.id)}">${p.inStock === false ? "Mark in stock" : "Mark out of stock"}</button> <button class="sec" data-e="${esc(p.id)}">Edit</button> <button class="del" data-d="${esc(p.id)}">Delete</button></div></div>`).join("")
     : `<p class="mut">${products.length ? "No matching products. Try another name, category or keyword." : "No products yet. Add your first one above."}</p>`;
 }
@@ -464,7 +466,18 @@ function checkTiers() {                      // -> { tiers, warn } or { error }
   if (t.some((x, i) => i && x.price > t[i - 1].price)) warn.push("A bigger quantity costs more per unit than a smaller one. Check the prices.");
   return { tiers: t, warn };
 }
-function tierCheck() { const r = checkTiers(); $("tierWarn").textContent = r.warn && r.warn.length ? "⚠ " + r.warn.join(" ") : ""; }
+function tierCheck() { const r = checkTiers(); $("tierWarn").textContent = r.warn && r.warn.length ? "⚠ " + r.warn.join(" ") : ""; packPreview(); }
+// Shows what the switch does, using this product's own price breaks.
+function packPreview() {
+  const el = $("packPreview"); if (!el) return;
+  const r = checkTiers(), t = r.tiers;
+  if (!t || t.length < 2) { el.textContent = $("pk").checked ? "Add at least two price breaks for pack pricing to have an effect." : ""; return; }
+  const split = q => { const out = []; let rem = q; for (let i = t.length - 1; i > 0; i--) { const n = Math.floor(rem / t[i].min) * t[i].min; if (n > 0) { out.push([n, t[i].price]); rem -= n; } } if (rem > 0) out.push([rem, t[0].price]); return out; };
+  if (!$("pk").checked) { const q = t[1].min + 3, u = [...t].reverse().find(x => q >= x.min).price; el.textContent = `Off: the price for the whole quantity applies to every unit. Example: ${q} → ${q} × ${nf(u)} = ${nf(q * u)}.`; return; }
+  const qs = [...new Set(t.slice(1).map(x => x.min + Math.max(1, Math.floor(x.min / 4))))].slice(0, 3);
+  el.innerHTML = "On: biggest packs first, leftovers at the base price.<br>" + qs.map(q => { const p = split(q); return `${q} → ${p.map(([n, pr]) => n + " × " + nf(pr)).join(" + ")} = ${nf(p.reduce((s, [n, pr]) => s + n * pr, 0))}`; }).join("<br>");
+}
+$("pk").addEventListener("change", packPreview);
 $("tierRows").addEventListener("input", tierCheck);
 $("tierRows").addEventListener("click", e => {
   if (!e.target.closest("[data-tx]")) return;
@@ -481,7 +494,7 @@ function reset() {
   editId = null; $("f").reset(); renderTiers([]);
   selectedPhotoFiles = []; showPhotoPreviews(); renderAttachedImagePreviews();
   $("uploadStatus").textContent = ""; $("skIdeas").innerHTML = ""; $("st").checked = true;
-  $("ft").textContent = "Add a product"; $("ferr").textContent = "";
+  $("ft").textContent = "Add a product"; $("ferr").textContent = ""; packPreview();
 }
 $("addNew").onclick = () => { reset(); openForm(); $("nm").focus(); };
 $("fc").onclick = () => { reset(); closeForm(); };
@@ -505,7 +518,7 @@ $("f").onsubmit = async e => {
     const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
     if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
     const searchTerms = $("sk").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30);
-    const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers: tr.tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), searchTerms, inStock: $("st").checked };
+    const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers: tr.tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), searchTerms, inStock: $("st").checked, pricingMode: $("pk").checked ? "pack" : "tier" };
     const wasEdit = !!editId;
     try {
       if (editId) await setDoc(doc(db, "products", editId), data, { merge: true });
@@ -532,7 +545,7 @@ $("pl").onclick = async e => {
     const p = products.find(x => x.id === d.e); reset(); editId = p.id;
     $("nm").value = p.name; $("ct").value = p.category; $("un").value = p.unit;
     renderTiers(p.tiers);
-    $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false;
+    $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false; $("pk").checked = p.pricingMode === "pack"; packPreview();
     $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("\n");
     $("de").value = p.description || ""; $("sk").value = Array.isArray(p.searchTerms) ? p.searchTerms.join(", ") : (p.searchTerms || ""); renderAttachedImagePreviews();
     $("ft").textContent = "Edit product"; openForm();
@@ -585,7 +598,7 @@ function renderOrders() {
     return `<div class="card"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
 <div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : " · guest"}</div>
-<div>${(o.items || []).map(i => `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`).join("<br>")}</div>
+<div>${(o.items || []).map(i => (i.breakdown ? `${esc(i.name)}: ${esc(i.breakdown)} = ${nf(i.lineTotal)}` : `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`)).join("<br>")}</div>
 <div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a></div></div>`;
   }).join("");
 }
