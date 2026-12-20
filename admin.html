@@ -79,7 +79,11 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <button type="submit" id="fs">Save product</button>
 <button type="button" class="sec" id="fc" hidden>Cancel edit</button>
 </form>
-<h2>Your products</h2><div id="pl"></div>
+<h2>Your products</h2>
+<label for="productManagerSearch">Search products by name, category, brand or keyword</label>
+<input id="productManagerSearch" type="search" placeholder="Try soft drinks, soda, rice, detergent…">
+<div id="productManagerCount" class="mut" aria-live="polite"></div>
+<div id="pl"></div>
 </div>
 
 <div id="ov" hidden><h2>Orders</h2><div id="ol"></div></div>
@@ -154,13 +158,56 @@ $("t1").onclick = () => tab(true); $("t2").onclick = () => tab(false);
 function tab(p) { $("pv").hidden = !p; $("ov").hidden = p; $("t1").className = p ? "" : "sec"; $("t2").className = p ? "sec" : ""; }
 
 /* ---------- Products ---------- */
+const normalizeProductSearch = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const PRODUCT_SEARCH_SYNONYMS = [
+  ["soft drinks", "soft drink", "soda", "sodas", "fizzy drinks", "fizzy drink", "carbonated drinks", "carbonated drink", "coke", "coca cola", "cola", "fanta", "sprite", "pepsi", "mirinda", "7up", "7 up", "schweppes"],
+  ["bottled water", "table water", "drinking water", "pure water", "sachet water", "water"],
+  ["energy drinks", "energy drink", "power drink", "red bull", "fearless", "monster"],
+  ["washing powder", "laundry detergent", "detergent", "washing soap", "omo", "sunlight", "so klin"],
+  ["toilet soap", "bath soap", "bar soap", "body soap"],
+  ["cooking oil", "vegetable oil", "groundnut oil", "palm oil"],
+  ["tomato paste", "tomato puree", "tin tomato"],
+  ["powdered milk", "evaporated milk", "milk"],
+  ["instant noodles", "noodles", "indomie"],
+  ["biscuits", "cookies", "crackers"]
+];
+function productManagerScore(p, queryText) {
+  const name = normalizeProductSearch(p.name), category = normalizeProductSearch(p.category);
+  const description = normalizeProductSearch(p.description), unit = normalizeProductSearch(p.unit);
+  const terms = Array.isArray(p.searchTerms) ? p.searchTerms : String(p.searchTerms || "").split(",");
+  const text = [name, category, description, unit, normalizeProductSearch(p.brand), ...terms.map(normalizeProductSearch)].join(" ");
+  let score = 0;
+  if (name === queryText) score = 1000;
+  else if (name.startsWith(queryText)) score = 800;
+  else if (name.includes(queryText)) score = 650;
+  if (category === queryText) score = Math.max(score, 600);
+  else if (category.includes(queryText)) score = Math.max(score, 500);
+  if (text.includes(queryText)) score = Math.max(score, 350);
+  const group = PRODUCT_SEARCH_SYNONYMS.find(items => items.includes(queryText));
+  if (group) for (const alias of group) {
+    if (name.includes(alias)) score = Math.max(score, 550);
+    else if (category.includes(alias)) score = Math.max(score, 450);
+    else if (text.includes(alias)) score = Math.max(score, 300);
+  }
+  const tokens = queryText.split(" ").filter(Boolean);
+  if (tokens.length > 1 && tokens.every(token => text.includes(token))) score = Math.max(score, 250);
+  return score;
+}
+function renderProductManager() {
+  const queryText = normalizeProductSearch($("productManagerSearch").value);
+  const matches = products.map((p, i) => ({p, i, score: queryText ? productManagerScore(p, queryText) : 1}))
+    .filter(x => x.score > 0).sort((a,b) => b.score - a.score || a.i - b.i);
+  $("productManagerCount").textContent = queryText ? matches.length + " matching product(s) · " + products.length + " total" : products.length + " product(s)";
+  $("pl").innerHTML = matches.length ? matches.map(({p}) => `<div class="card item"><div><strong>${esc(p.emoji || "")} ${esc(p.name)}</strong>
+<div class="mut">${esc(p.category)} · ${p.tiers.map(t => t.min + "+: " + nf(t.price)).join(", ")} per ${esc(p.unit)}${p.inStock === false ? " · Out of stock" : ""}</div></div>
+<div><button class="sec" data-e="${esc(p.id)}">Edit</button> <button class="del" data-d="${esc(p.id)}">Delete</button></div></div>`).join("")
+    : '<p class="mut">No matching products. Try another name, category or keyword.</p>';
+}
+$("productManagerSearch").addEventListener("input", renderProductManager);
 async function loadProducts() {
   const s = await getDocs(query(collection(db, "products"), orderBy("name")));
   products = s.docs.map(d => ({ id: d.id, ...d.data() }));
-  $("pl").innerHTML = products.length ? products.map(p => `<div class="card item"><div><strong>${esc(p.emoji || "")} ${esc(p.name)}</strong>
-<div class="mut">${esc(p.category)} · ${p.tiers.map(t => t.min + "+: " + nf(t.price)).join(", ")} per ${esc(p.unit)}${p.inStock === false ? " · Out of stock" : ""}</div></div>
-<div><button class="sec" data-e="${esc(p.id)}">Edit</button> <button class="del" data-d="${esc(p.id)}">Delete</button></div></div>`).join("")
-  : '<p class="mut">No products yet. Add your first one above.</p>';
+  renderProductManager();
 }
 // ImageKit direct uploads. The Worker signs requests only for verified, approved admins.
 const IMAGEKIT_AUTH_URL = "https://atemart-media.damzyeazy.workers.dev/auth";
