@@ -134,6 +134,21 @@ body:has(dialog[open]){overflow:hidden}
 .gal .main.zoomed{cursor:zoom-out}
 .gal .zoom-hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:3;padding:4px 10px;border-radius:999px;background:rgba(15,25,17,.72);color:#fff;font-size:12px;white-space:nowrap;pointer-events:none;transition:opacity .3s}
 .gal .main.seen .zoom-hint,.gal .main.zoomed .zoom-hint{opacity:0}
+
+/* ---- in-cart steppers ---- */
+.act{margin-top:auto;display:grid;gap:4px}
+.act .add{margin-top:0}
+.step{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;border:1px solid var(--g);border-radius:8px;overflow:hidden;background:var(--tint)}
+.step button{height:40px;border:0;background:transparent;color:var(--g);font-size:20px;font-weight:700}
+.step button:active{background:var(--g);color:var(--on)}
+.step .n{text-align:center;font-weight:700;font-size:17px}
+.incart{font-size:13px;text-align:center;color:var(--g);font-weight:600}
+.cbox{display:none;margin-top:12px;padding:10px 12px;border:1px solid var(--g);background:var(--tint);border-radius:10px;gap:12px;align-items:center;justify-content:space-between}
+.cbox.on{display:flex}
+.cbox .ln{font-size:14px}
+.step.wide{grid-template-columns:42px 62px 42px;flex:none;background:var(--card)}
+.step input{width:100%;min-width:0;height:40px;border:0;background:transparent;text-align:center;font:700 16px Figtree,sans-serif;color:var(--ink);padding:0;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 </style>
 </head>
 <body>
@@ -243,6 +258,24 @@ function chips() {
   const cs = ["All", ...new Set(P.map(p => p.category).filter(Boolean))];
   $("chips").innerHTML = cs.map(c => `<button class="chip" aria-pressed="${c === cat}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
 }
+function actHtml(p) {
+  const q = cart[p.id] || 0, id = esc(p.id);
+  if (p.inStock === false) return '<button class="add" disabled>Out of stock</button>';
+  if (!q) return `<button class="add" data-a="${id}">Add to cart</button>`;
+  return `<div class="step"><button data-m="${id}" aria-label="${q === 1 ? "Remove" : "One less"} ${esc(p.name)}">${q === 1 ? "🗑" : "−"}</button><span class="n" aria-live="polite">${q}</span><button data-p="${id}" aria-label="One more ${esc(p.name)}">+</button></div>
+<div class="incart">${nf(unit(p, q) * q)} in cart · ${nf(unit(p, q))} each</div>`;
+}
+function syncCards() {
+  const ae = document.activeElement, host = ae && ae.closest && ae.closest(".act");
+  const keep = host ? { id: host.dataset.act, k: ae.dataset.a ? "a" : ae.dataset.p ? "p" : "m" } : null;
+  document.querySelectorAll(".act[data-act]").forEach(el => { const p = find(el.dataset.act); if (p) el.innerHTML = actHtml(p); });
+  if (keep) {
+    const h = document.querySelector(`.act[data-act="${CSS.escape(keep.id)}"]`);
+    const t = h && (h.querySelector(keep.k === "a" ? "[data-p]" : `[data-${keep.k}]`) || h.querySelector("[data-a]"));
+    if (t) t.focus();
+  }
+}
+
 function grid() {
   const l = P.filter(p => (cat === "All" || p.category === cat) && p.name.toLowerCase().includes(term));
   $("count").textContent = `${l.length} product${l.length === 1 ? "" : "s"}${cat !== "All" || term ? " found" : ""}`;
@@ -254,7 +287,7 @@ function grid() {
     const tag = out ? '<span class="tag off">Out of stock</span>' : pct > 0 ? `<span class="tag">Save up to ${pct}%</span>` : "";
     return `<article class="p${out ? " oos" : ""}"><button class="ph plink" data-o="${esc(p.id)}" aria-label="View ${esc(p.name)}">${pic}${tag}</button><h3><button class="plink" data-o="${esc(p.id)}">${esc(p.name)}</button></h3>
 <div class="price">${nf(base)} <span class="mut">per ${esc(p.unit)}</span></div><div class="tiers">${tiers}</div>
-<button class="add" data-a="${esc(p.id)}" ${out ? "disabled" : ""}>${out ? "Out of stock" : "Add to cart"}</button></article>`;
+<div class="act" data-act="${esc(p.id)}">${actHtml(p)}</div></article>`;
   }).join("") : '<p class="empty">No products match. Try another word or category.</p>';
 }
 
@@ -279,11 +312,15 @@ function renderPdp() {
 <div><h2 id="pdpT">${esc(p.name)}</h2>
 ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
 <table class="pt"><thead><tr><th>Quantity</th><th>Price per ${esc(p.unit)}</th><th>Saving</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="buy"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(p.unit)}s"><button class="cta" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></div>
+<div class="cbox" id="pdpCbox"><div><strong>In your cart</strong><div class="ln" id="pcLine"></div><div class="hint" id="pcHint"></div><button class="lk" data-cr="1">Remove</button></div><div class="step wide"><button data-cm="1" aria-label="One less">−</button><input id="pdpCq" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantity in cart"><button data-cp="1" aria-label="One more">+</button></div></div>
+<div class="hint" id="pdpLbl" style="margin-top:12px"></div>
+<div class="buy" style="margin-top:4px"><input id="pdpQty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantity in ${esc(p.unit)}s"><button class="cta" data-pa="1" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add to cart"}</button></div>
 <div class="quote" id="pdpQuote"></div><div class="hint" id="pdpMsg" role="status"></div>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><a class="sm" href="${wa}" target="_blank" rel="noopener">Ask on WhatsApp</a><button class="sm" data-sh="1">Share</button></div>
 ${rel.length ? `<div class="mut" style="margin-top:16px">More in ${esc(p.category)}</div><div class="rel">${rel.map(r => `<button class="sm" data-o="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>` : ""}</div>`;
   $("pdpQty").addEventListener("input", updatePdp);
+  $("pdpCq").addEventListener("input", e => { const v = Math.floor(Number(e.target.value)); if (v >= 1) { cart[pdpId] = v; draw(); } });
+  $("pdpCq").addEventListener("change", e => { const v = Math.floor(Number(e.target.value)); if (v >= 1) cart[pdpId] = v; else delete cart[pdpId]; draw(); e.target.value = cart[pdpId] || 1; });
   updatePdp();
   viewer?.destroy();
   viewer = $("pdpMain").querySelector(".fg") ? createViewer($("pdpMain")) : null;
@@ -379,9 +416,24 @@ function createViewer(box) {
   };
 }
 function updatePdp() {
-  const p = find(pdpId), q = pdpQty(), u = unit(p, q);
-  $("pdpQuote").textContent = `${q} ${p.unit}${q === 1 ? "" : "s"} × ${nf(u)} = ${nf(u * q)}`;
-  $("pdpB").querySelectorAll("tbody tr").forEach(r => r.classList.toggle("on", q >= +r.dataset.min && q <= +r.dataset.max));
+  const p = find(pdpId), q = pdpQty(), c = cart[p.id] || 0, after = c + q;
+  const plural = n => `${n} ${p.unit}${n === 1 ? "" : "s"}`;
+  const ua = unit(p, c ? after : q);
+  $("pdpQuote").textContent = c
+    ? `Adding ${plural(q)} makes ${after} in your cart: ${nf(ua * after)} (${nf(ua)} each)`
+    : `${plural(q)} × ${nf(ua)} = ${nf(ua * q)}`;
+  $("pdpLbl").textContent = c ? "How many more to add?" : "Quantity";
+  const ab = $("pdpB").querySelector("[data-pa]");
+  if (ab && p.inStock !== false) ab.textContent = c ? `Add ${q} more` : "Add to cart";
+  $("pdpCbox").classList.toggle("on", c > 0);
+  if (c) {
+    const cu = unit(p, c), nx = p.tiers.find(t => t.min > c);
+    $("pcLine").innerHTML = `${plural(c)} × ${nf(cu)} = <b>${nf(cu * c)}</b>`;
+    $("pcHint").textContent = nx ? `Add ${nx.min - c} more to pay ${nf(nx.price)} each` : p.tiers.length > 1 ? "Best price reached" : "";
+    if (document.activeElement !== $("pdpCq")) $("pdpCq").value = c;
+  }
+  const hl = c || q;
+  $("pdpB").querySelectorAll("tbody tr").forEach(r => r.classList.toggle("on", hl >= +r.dataset.min && hl <= +r.dataset.max));
 }
 function openPdp(id, push = true) {
   const p = find(id);
@@ -406,18 +458,21 @@ $("pdpDlg").addEventListener("close", () => {
   if (/^#p\//.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 });
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-sh],[data-vc],[data-pc]");
+  const b = e.target.closest("[data-o],[data-ti],[data-pa],[data-sh],[data-vc],[data-pc],[data-cm],[data-cp],[data-cr]");
   if (!b) return;
   const d = b.dataset, p = pdpId && find(pdpId);
   if (d.o) openPdp(d.o);
   if (d.pc) $("pdpDlg").close();
+  if (d.cm && p && cart[p.id]) { if (--cart[p.id] < 1) delete cart[p.id]; draw(); }
+  if (d.cp && p) { cart[p.id] = (cart[p.id] || 0) + 1; draw(); }
+  if (d.cr && p) { delete cart[p.id]; draw(); }
   if (d.ti && p) {
     viewer?.setImage(imgs(p)[+d.ti], p.name);
     $("pdpB").querySelectorAll(".thumbs button").forEach(t => t.setAttribute("aria-current", t === b));
   }
   if (d.pa && p) {
     const q = pdpQty(); cart[p.id] = (cart[p.id] || 0) + q; draw();
-    $("pdpMsg").innerHTML = `Added ${q} to your cart. <button class="lk" data-vc="1">View cart</button>`;
+    $("pdpMsg").innerHTML = `Added ${q}. You now have ${cart[p.id]} in your cart. <button class="lk" data-vc="1">View cart</button>`;
   }
   if (d.vc) { $("pdpDlg").close(); drawer(true); }
   if (d.sh && p) {
@@ -437,6 +492,8 @@ function draw() {
 <div class="qty"><button data-m="${esc(id)}" aria-label="Decrease">−</button><span>${q}</span><button data-p="${esc(id)}" aria-label="Increase">+</button></div></div>`;
   }).join("") : '<p class="empty">Your cart is empty. Add products to start an order.</p>';
   $("total").textContent = nf(tot); $("n").textContent = cnt; save();
+  syncCards();
+  if (pdpId && find(pdpId) && $("pdpCq")) updatePdp();
 }
 const drawer = o => { $("drawer").classList.toggle("open", o); $("drawer").setAttribute("aria-hidden", !o); };
 
@@ -486,9 +543,7 @@ document.addEventListener("click", async e => {
   if (d.c) { cat = d.c; chips(); grid(); }
   if (d.a) {
     cart[d.a] = (cart[d.a] || 0) + 1; draw();
-    const b = e.target, ob = $("open"); b.textContent = "Added ✓";
-    setTimeout(() => { if (b.isConnected && !b.disabled) b.textContent = "Add to cart"; }, 900);
-    ob.classList.remove("bump"); void ob.offsetWidth; ob.classList.add("bump");
+    const ob = $("open"); ob.classList.remove("bump"); void ob.offsetWidth; ob.classList.add("bump");
   }
   if (d.p) { cart[d.p]++; draw(); }
   if (d.m) { if (--cart[d.m] < 1) delete cart[d.m]; draw(); }
