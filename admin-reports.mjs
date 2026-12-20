@@ -1,3 +1,4 @@
+import { alertDialog } from "./ui.js?v=20261221a";
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -11,7 +12,7 @@ function render(){
  const panel=$("rp");if(!panel)return;
  if(!panel.querySelector("#reportForm")){
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
-  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports include approved orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button></div></form></div><div id="reportOutput"></div>';
+  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button></div></form></div><div id="reportOutput"></div>';
   $("reportForm").onsubmit=e=>{e.preventDefault();draw();};
   $("reportCsv").onclick=exportCsv;
  }
@@ -39,14 +40,14 @@ function draw(){
   const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0};r.orders++;r.sales+=x.revenue;staff.set(key,r);
  });
  const top=[...products.values()].sort((a,b)=>b.sales-a.sales).slice(0,10),sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
- out.innerHTML='<div class="two"><div class="card"><div class="mut">Approved sales</div><h2>'+money(rev)+'</h2></div><div class="card"><div class="mut">Collected</div><h2>'+money(paid)+'</h2></div><div class="card"><div class="mut">Receivables</div><h2>'+money(balance)+'</h2></div><div class="card"><div class="mut">Estimated cost of goods</div><h2>'+money(cogs)+'</h2></div><div class="card"><div class="mut">Estimated gross profit</div><h2>'+money(profit)+'</h2></div><div class="card"><div class="mut">Approved orders</div><h2>'+rows.length+'</h2></div></div>'+
+ out.innerHTML='<div class="two"><div class="card"><div class="mut">Sales</div><h2>'+money(rev)+'</h2></div><div class="card"><div class="mut">Collected</div><h2>'+money(paid)+'</h2></div><div class="card"><div class="mut">Receivables</div><h2>'+money(balance)+'</h2></div><div class="card"><div class="mut">Estimated cost of goods</div><h2>'+money(cogs)+'</h2></div><div class="card"><div class="mut">Estimated gross profit</div><h2>'+money(profit)+'</h2></div><div class="card"><div class="mut">Approved orders</div><h2>'+rows.length+'</h2></div></div>'+
  '<div class="card"><h2 style="margin-top:0">Best-selling products</h2>'+top.map((x,i)=>'<div class="mq"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' units</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Sales performance</h2>'+sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' orders</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Order breakdown</h2>'+rows.map(x=>'<div class="mq"><strong>'+esc(x.order.trackingCode||x.order.id)+'</strong><span>'+esc(x.order.name||"Customer")+'</span><span>'+money(x.revenue)+'</span><span class="mut">COGS '+money(x.cogs)+' · Profit '+money(x.profit)+'</span></div>').join("")+'</div>';
 }
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
 function exportCsv(){
- const result=getRows();if(result.error){alert(result.error);return;}
+ const result=getRows();if(result.error){alertDialog(result.error);return;}
  const data=[["Date","Order","Customer","Phone","Status","Salesperson","Sales","Collected","Balance","Estimated COGS","Estimated Gross Profit"]];
  result.rows.forEach(x=>data.push([x.date.toLocaleString("en-NG"),x.order.trackingCode||x.order.id,x.order.name,x.order.phone,x.order.status,x.order.salesmanName||"Online / direct",x.revenue,x.paid,x.balance,x.cogs,x.profit]));
  const csv=data.map(row=>row.map(csvCell).join(",")).join("\r\n");

@@ -1,3 +1,4 @@
+import { formDialog, alertDialog } from "./ui.js?v=20261221a";
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -45,7 +46,7 @@ function render() {
     $("ivRows").querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
       const row=b.closest(".card"), id=b.dataset.save;
       try { await saveSettings(id,row.querySelector("[data-reorder]").value,row.querySelector("[data-cost]").value); toast("Inventory settings saved"); }
-      catch(e) { alert(e.message); }
+      catch(e) { alertDialog(e.message); }
     });
     $("ivRows").querySelectorAll("[data-in]").forEach(b => b.onclick = () => adjust(b.dataset.in,1));
     $("ivRows").querySelectorAll("[data-out]").forEach(b => b.onclick = () => adjust(b.dataset.out,-1));
@@ -70,11 +71,10 @@ async function saveSettings(id,reorder,cost) {
 async function adjust(id,direction) {
   const p=products.find(x=>x.id===id); if(!p)return;
   const label=direction>0?"Stock received":"Stock removed";
-  const raw=prompt(label+" — "+p.name+"\nQuantity in "+(p.unit||"unit")+":");
-  if(raw===null)return;
-  const qty=Number(raw); if(!Number.isInteger(qty)||qty<=0){alert("Enter a positive whole number.");return;}
-  const reason=prompt("Reason (purchase, damaged goods, correction, etc.):")||"Manual adjustment";
-  const reference=prompt("Supplier invoice / reference (optional):")||"";
+  const r=await formDialog({title:label+" — "+p.name,fields:[{name:"qty",label:"Quantity in "+(p.unit||"unit"),type:"number",min:1,step:1,inputmode:"numeric",required:true},{name:"reason",label:"Reason",placeholder:"purchase, damaged goods, correction…"},{name:"reference",label:"Supplier invoice / reference (optional)"}],ok:"Save"});
+  if(!r)return;
+  const qty=Number(r.qty); if(!Number.isInteger(qty)||qty<=0){alertDialog("Enter a positive whole number.");return;}
+  const reason=r.reason||"Manual adjustment", reference=r.reference||"";
   const invRef=doc(db,"inventory",id), moveRef=doc(collection(db,"inventoryMovements"));
   try {
     await runTransaction(db,async tx=>{
@@ -85,7 +85,7 @@ async function adjust(id,direction) {
       tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     });
     toast("Stock updated"); 
-  } catch(e) { alert(e.message||"Could not update stock."); }
+  } catch(e) { alertDialog(e.message||"Could not update stock."); }
 }
 export async function updateOrderStatusWithInventory(orderId,newStatus) {
   const orderRef=doc(db,"orders",orderId), trackingRef=doc(db,"orderTracking",orderId);

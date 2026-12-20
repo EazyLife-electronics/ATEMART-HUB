@@ -36,6 +36,11 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;z-index:10000;max-width:90vw;font-size:14px;text-align:center}
 :focus-visible{outline:3px solid #f9a61a;outline-offset:2px}
 [hidden]{display:none!important}
+.tabs{display:flex;gap:8px;overflow-x:auto;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin-top:8px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{white-space:nowrap;flex:none}
+.cnt{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:999px;background:#c2410c;color:#fff;font-size:12px;line-height:20px}
+a.cta{display:block;text-align:center;background:var(--g);color:var(--on);border-radius:10px;padding:14px;font-weight:700;text-decoration:none;font-size:17px}
 </style>
 </head>
 <body>
@@ -68,7 +73,19 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </section>
 
 <section id="app" hidden>
-<div id="salesDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My performance</h2><p class="mut">Your sales and customer activity will appear here.</p></div>
+<nav class="tabs" id="stabs" aria-label="Staff sections">
+<button data-tab="orders">Orders</button><button class="sec" data-tab="customers">Customers</button><button class="sec" data-tab="deliveries">Deliveries<span class="cnt" id="tcDel" hidden></span></button><button class="sec" data-tab="performance">My performance</button>
+</nav>
+
+<div id="pOrders">
+<div class="card" style="margin-top:12px"><a class="cta" href="./?sell=1">+ Take an order</a><p class="mut" style="margin:8px 0 0">Opens the shop in selling mode. Choose a customer from the cart. Only verified customers can be ordered for.</p></div>
+<label for="oq">Search my orders</label>
+<input id="oq" type="search" placeholder="Customer, shop, phone or tracking code" autocomplete="off">
+<div id="ocount" class="mut" aria-live="polite"></div>
+<div id="myOrders"></div>
+</div>
+
+<div id="pCustomers" hidden>
 <div class="item" style="margin-top:16px"><h2 style="margin:0">My customers</h2><button id="addNew" type="button">+ Add customer</button></div>
 
 <form id="cf" class="card" style="margin-top:12px" hidden novalidate>
@@ -86,13 +103,18 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <input id="cq" type="search" placeholder="Name, shop or phone" autocomplete="off">
 <div id="ccount" class="mut" aria-live="polite"></div>
 <div id="cl"></div>
-</section>
+</div>
 
-<section id="deliveryWork" hidden>
+<div id="deliveryWork" hidden>
 <div id="deliveryDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My delivery performance</h2><p class="mut">Your delivery activity will appear here.</p></div>
 <h2>My deliveries</h2>
 <p class="mut">Orders assigned to you appear here. Contact the customer, deliver the order, then update its delivery status.</p>
 <div id="deliveryList"></div>
+</div>
+
+<div id="pPerf" hidden>
+<div id="salesDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My performance</h2><p class="mut">Your sales and customer activity will appear here.</p></div>
+</div>
 </section>
 </div>
 
@@ -106,12 +128,13 @@ window.addEventListener("unhandledrejection", function(e){ var b=document.getEle
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
 import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold } from "./search.js?v=20261220s";
+import { confirmDialog, alertDialog, formDialog } from "./ui.js?v=20261221a";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, deliveryOrders = [], salesOrders = [], editId = null, busy = false;
 
-const show = id => ["login", "gate", "reqSec", "app", "deliveryWork"].forEach(x => { $(x).hidden = x !== id; });
+const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
 const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } deliveryOrders = []; salesOrders = []; };
@@ -163,8 +186,7 @@ async function check(u) {
     return;
   }
   if (me.status !== "approved") { gate("This staff account is not active. Please contact the admin.", '<button class="sec" data-so="1">Sign out</button>'); return; }
-  if (me.role === "salesman") { show("app"); $("deliveryWork").hidden = false; watchClients(); watchSalesPerformance(); watchMyDeliveries(); return; }
-  if (me.role === "delivery") { show("deliveryWork"); watchMyDeliveries(); return; }
+  if (me.role === "salesman" || me.role === "delivery") { startApp(me.role); return; }
   gate("This staff role does not have a page yet. Contact the admin.", '<button class="sec" data-so="1">Sign out</button>');
 }
 
@@ -173,7 +195,7 @@ function watchSalesPerformance() {
   if (unsubSales) { unsubSales(); unsubSales = null; }
   unsubSales = onSnapshot(query(collection(db, "orders"), where("salesmanId", "==", current.uid)), snap => {
     salesOrders = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-    renderSalesPerformance();
+    renderSalesPerformance(); renderMyOrders();
   }, err => { $("salesDash").innerHTML = '<h2>My performance</h2><p class="err">Could not load your sales report. Ask the admin to publish the latest Firestore rules. '+esc(err.message)+'</p>'; });
 }
 function dateOf(v) { if(!v)return null; const d=typeof v.toDate==="function"?v.toDate():new Date(v); return Number.isNaN(d.getTime())?null:d; }
@@ -192,8 +214,8 @@ function renderSalesPerformance() {
   const top=new Map(); approved.forEach(o=>(o.items||[]).forEach(i=>{const k=i.id||i.name||"product",r=top.get(k)||{name:i.name||"Product",qty:0,sales:0};r.qty+=Number(i.qty)||0;r.sales+=Number(i.lineTotal)||((Number(i.qty)||0)*(Number(i.price)||0));top.set(k,r);}));
   const best=[...top.values()].sort((a,b)=>b.qty-a.qty).slice(0,5);
   const money=n=>"₦"+Number(n||0).toLocaleString("en-NG");
-  el.innerHTML='<div class="item"><h2 style="margin:0">My performance</h2><span class="bdg ok">Private to you</span></div><div class="mut">Approved sales only · Live figures</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px">'+[
-    ["Sales today",money(sum(today))],["Sales this week",money(sum(week))],["Sales this month",money(sum(month))],["Approved orders",approved.length],["Awaiting approval",pending],["Payments recorded",money(paid)],["Outstanding",money(outstanding)],["Customers served",customers]
+  el.innerHTML='<div class="item"><h2 style="margin:0">My performance</h2><span class="bdg ok">Private to you</span></div><div class="mut">Counts confirmed, out-for-delivery and delivered orders · Live</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px">'+[
+    ["Sales today",money(sum(today))],["Sales this week",money(sum(week))],["Sales this month",money(sum(month))],["Confirmed orders",approved.length],["Waiting for confirmation",pending],["Payments recorded",money(paid)],["Outstanding",money(outstanding)],["Customers served",customers]
   ].map(x=>'<div class="card" style="margin:0"><div class="mut">'+x[0]+'</div><strong style="font-size:20px">'+x[1]+'</strong></div>').join("")+'</div><h3 style="margin:18px 0 6px">Best-selling products</h3>'+
   (best.length?best.map((x,i)=>'<div class="item" style="padding:6px 0;border-top:1px solid var(--line)"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' sold · '+money(x.sales)+'</span></div>').join(""):'<p class="mut">Your product performance will appear after approved sales.</p>');
 }
@@ -206,6 +228,7 @@ function watchMyDeliveries() {
 }
 function renderDeliveries() {
   const active = deliveryOrders.filter(o => o.status !== "cancelled");
+  setCount("tcDel", deliveryOrders.filter(o => !["delivered", "returned", "cancelled"].includes(o.status)).length);
   const completed=deliveryOrders.filter(o=>o.status==="delivered"||o.status==="returned").length;
   const failed=deliveryOrders.filter(o=>o.deliveryStatus==="failed").length;
   const dispatched=deliveryOrders.filter(o=>o.status==="dispatched").length;
@@ -227,35 +250,44 @@ function renderDeliveries() {
   }).join("");
 }
 $("deliveryList").onclick = async e => {
-  const done=e.target.closest("[data-delivered]"), issue=e.target.closest("[data-delivery-issue]");
-  if(!done&&!issue)return;
-  const id=(done||issue).dataset.delivered||(done||issue).dataset.deliveryIssue;
-  const btn=done||issue;btn.disabled=true;
-  try{
-    if(done){
-      await runTransaction(db,async tx=>{
-        const orderRef=doc(db,"orders",id),trackingRef=doc(db,"orderTracking",id);
-        const orderSnap=await tx.get(orderRef),trackingSnap=await tx.get(trackingRef);
-        if(!orderSnap.exists()||!trackingSnap.exists())throw new Error("Order or tracking record no longer exists.");
-        const order=orderSnap.data();
-        if(order.deliveryUid!==current.uid)throw new Error("This order is no longer assigned to you.");
-        if(order.status!=="dispatched")throw new Error("Only an order marked Out for delivery can be completed.");
-        tx.update(orderRef,{status:"delivered",deliveryStatus:"delivered",deliveredAt:serverTimestamp(),deliveryUpdatedAt:serverTimestamp()});
-        tx.update(trackingRef,{status:"delivered"});
+  const done = e.target.closest("[data-delivered]"), issue = e.target.closest("[data-delivery-issue]");
+  if (!done && !issue) return;
+  const btn = done || issue, id = done ? done.dataset.delivered : issue.dataset.deliveryIssue;
+  const order = deliveryOrders.find(o => o.id === id) || {};
+  let note = "";
+  if (done) {
+    if (!(await confirmDialog({ title: "Mark as delivered?", text: `Order ${order.trackingCode || id} for ${order.name || "the customer"}. Only do this once the goods have been handed over.`, ok: "Yes, delivered" }))) return;
+  } else {
+    const r = await formDialog({ title: "Report a delivery issue", fields: [{ name: "note", label: "What happened?", type: "textarea", required: true, placeholder: "e.g. Customer unavailable, shop closed", maxlength: 500 }], ok: "Send report" });
+    if (!r) return;
+    note = r.note;
+  }
+  btn.disabled = true;
+  try {
+    if (done) {
+      await runTransaction(db, async tx => {
+        const orderRef = doc(db, "orders", id), trackingRef = doc(db, "orderTracking", id);
+        const orderSnap = await tx.get(orderRef), trackingSnap = await tx.get(trackingRef);
+        if (!orderSnap.exists() || !trackingSnap.exists()) throw new Error("Order or tracking record no longer exists.");
+        const o = orderSnap.data();
+        if (o.deliveryUid !== current.uid) throw new Error("This order is no longer assigned to you.");
+        if (o.status !== "dispatched") throw new Error("Only an order marked Out for delivery can be completed.");
+        tx.update(orderRef, { status: "delivered", deliveryStatus: "delivered", deliveredAt: serverTimestamp(), deliveryUpdatedAt: serverTimestamp() });
+        tx.update(trackingRef, { status: "delivered" });
       });
       toast("Delivery marked complete");
-    }else{
-      const note=prompt("Describe the delivery issue (e.g. customer unavailable):");if(!note||!note.trim()){btn.disabled=false;return;}
-      await runTransaction(db,async tx=>{
-        const ref=doc(db,"orders",id),snap=await tx.get(ref);
-        if(!snap.exists())throw new Error("Order no longer exists.");
-        const order=snap.data();if(order.deliveryUid!==current.uid||order.status!=="dispatched")throw new Error("This order is no longer assigned to you or is not out for delivery.");
-        tx.update(ref,{deliveryStatus:"failed",deliveryNote:note.trim().slice(0,500),deliveryUpdatedAt:serverTimestamp()});
+    } else {
+      await runTransaction(db, async tx => {
+        const ref = doc(db, "orders", id), snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error("Order no longer exists.");
+        const o = snap.data();
+        if (o.deliveryUid !== current.uid || o.status !== "dispatched") throw new Error("This order is no longer assigned to you or is not out for delivery.");
+        tx.update(ref, { deliveryStatus: "failed", deliveryNote: note.trim().slice(0, 500), deliveryUpdatedAt: serverTimestamp() });
       });
       toast("Delivery issue reported");
     }
-  }catch(err){alert(err.message||"Could not update delivery.");}
-  finally{btn.disabled=false;}
+  } catch (err) { await alertDialog(err.message || "Could not update delivery."); }
+  finally { btn.disabled = false; }
 };
 
 /* ---- request access ---- */
@@ -292,7 +324,7 @@ function render() {
       return `<div class="card"><div class="item"><strong>${esc(c.name)} · ${esc(c.shopName)}</strong><span class="bdg ${cls}">${esc(lab)}</span></div>
 <div class="mut">${esc(phoneShow(c.phone))} · ${esc(c.address)}</div>
 <div class="mut">Added ${esc(sdate(c.createdAt))}</div>
-<div class="acts"><a class="lnk" href="tel:+${esc(c.phone)}">Call</a>${c.status === "blocked" ? '<span class="mut">Blocked. Contact the admin.</span>' : `<button class="sec" data-e="${esc(c.id)}">Edit</button>`}</div></div>`;
+<div class="acts">${c.status === "verified" ? `<a class="lnk" style="background:var(--g);color:var(--on)" href="./?sell=${esc(c.id)}">Order for this customer</a>` : ""}<a class="lnk" href="tel:+${esc(c.phone)}">Call</a>${c.status === "blocked" ? '<span class="mut">Blocked. Contact the admin.</span>' : `<button class="sec" data-e="${esc(c.id)}">Edit</button>`}</div>${c.status === "pending" ? '<p class="mut" style="margin:6px 0 0">You can order for this customer once the admin verifies them.</p>' : ""}</div>`;
     }).join("");
 }
 $("cq").addEventListener("input", render);
@@ -330,7 +362,7 @@ $("cf").onsubmit = async e => {
         throw x;
       }
       const key = fold(name) + "|" + fold(shopName), sim = clients.find(c => fold(c.name) + "|" + fold(c.shopName) === key);
-      if (sim && !confirm(`You already have “${sim.name}” at “${sim.shopName}” with another phone number. Add this one anyway?`)) return;
+      if (sim && !(await confirmDialog({ title: "Possible duplicate", text: `You already have “${sim.name}” at “${sim.shopName}” with another phone number. Add this one anyway?`, ok: "Add anyway" }))) return;
       await setDoc(doc(db, "clients", id), { name, shopName, phone: id, address, salesmanId: current.uid, salesmanName: me.name, status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       toast("Customer added");
     }
@@ -338,6 +370,55 @@ $("cf").onsubmit = async e => {
   } catch (_) { err("Could not save. Check your connection and try again."); }
   finally { busy = false; $("cgo").disabled = false; $("cgo").textContent = "Save customer"; }
 };
+
+/* ---- navigation (remembered in the address, e.g. staff.html#customers) ---- */
+const SLABEL = { new: "New", confirmed: "Confirmed", dispatched: "Out for delivery", delivered: "Delivered", returned: "Returned", cancelled: "Cancelled" };
+const SCLS = { new: "warn", delivered: "ok", cancelled: "bad", returned: "bad" };
+const PAYB = { paid: ["ok", "Paid"], partial: ["warn", "Part paid"], unpaid: ["bad", "Unpaid"], overpaid: ["warn", "Overpaid"] };
+const PANES = { orders: "pOrders", customers: "pCustomers", deliveries: "deliveryWork", performance: "pPerf" };
+let allowedTabs = [], ordersShown = 30;
+function setCount(id, n) { const el = $(id); if (!el) return; el.textContent = n || ""; el.hidden = !n; }
+function staffTab(name) {
+  if (!allowedTabs.includes(name)) name = allowedTabs[0];
+  Object.entries(PANES).forEach(([k, id]) => {
+    $(id).hidden = k !== name;
+    const b = document.querySelector(`[data-tab="${k}"]`);
+    b.className = k === name ? "" : "sec"; b.setAttribute("aria-current", k === name ? "page" : "false");
+  });
+  try { history.replaceState(null, "", "#" + name); } catch (_) {}
+}
+function startApp(role) {
+  show("app");
+  allowedTabs = role === "salesman" ? ["orders", "customers", "deliveries", "performance"] : ["deliveries"];
+  document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !allowedTabs.includes(b.dataset.tab); });
+  $("stabs").hidden = allowedTabs.length < 2;
+  staffTab(location.hash.slice(1));
+  if (role === "salesman") { watchClients(); watchSalesPerformance(); }     // watchClients() clears old listeners first
+  watchMyDeliveries();
+}
+$("stabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) staffTab(b.dataset.tab); };
+
+/* ---- my orders ---- */
+const money = n => "₦" + Number(n || 0).toLocaleString("en-NG");
+function renderMyOrders() {
+  const q = fold($("oq").value);
+  const list = q ? salesOrders.filter(o => fold([o.name, o.clientShopName, o.trackingCode, o.phone].join(" ")).includes(q)) : salesOrders;
+  $("ocount").textContent = salesOrders.length ? `${Math.min(list.length, ordersShown)} of ${list.length} order(s)` : "";
+  const site = location.origin + location.pathname.replace(/staff\.html$/, "");
+  $("myOrders").innerHTML = !salesOrders.length ? '<div class="card"><p class="mut">No orders yet. Tap “Take an order” to make your first sale.</p></div>'
+    : !list.length ? '<p class="mut">No order matches that search.</p>'
+    : list.slice(0, ordersShown).map(o => {
+      const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/\D/g, ""), intl = tel.startsWith("0") ? "234" + tel.slice(1) : tel;
+      const pm = ["cancelled", "returned"].includes(o.status) ? null : (PAYB[o.paymentStatus || "unpaid"] || ["", "Unpaid"]);
+      const msg = `Hello ${o.name || ""}, your order ${code} with ÀTẸMART HUB has been placed.\n` + (o.items || []).map(i => `• ${Number(i.qty || 0)} × ${i.name}`).join("\n") + `\nTotal: ${money(o.total)}\nTrack it any time: ${site}#track`;
+      return `<div class="card"><div class="item"><strong>${esc(o.name || "Customer")}${o.clientShopName ? " · " + esc(o.clientShopName) : ""}</strong><strong>${money(o.total)}</strong></div>
+<div class="acts" style="margin-top:4px"><span class="bdg ${SCLS[o.status] || ""}">${esc(SLABEL[o.status] || o.status)}</span>${pm ? `<span class="bdg ${pm[0]}">${pm[1]}</span>` : ""}<span class="mut">${esc(code)} · ${esc(sdate(o.createdAt))}</span></div>
+<div style="margin:8px 0">${(o.items || []).map(i => `${Number(i.qty || 0)} × ${esc(i.name || "Product")}`).join("<br>")}</div>
+<div class="acts"><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="https://wa.me/${esc(intl)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send details on WhatsApp</a></div></div>`;
+    }).join("") + (list.length > ordersShown ? `<button type="button" class="sec" data-more="1" style="width:100%">Show more (${list.length - ordersShown} left)</button>` : "");
+}
+$("oq").addEventListener("input", () => { ordersShown = 30; renderMyOrders(); });
+$("myOrders").onclick = e => { if (e.target.closest("[data-more]")) { ordersShown += 30; renderMyOrders(); } };
 </script>
 </body>
 </html>

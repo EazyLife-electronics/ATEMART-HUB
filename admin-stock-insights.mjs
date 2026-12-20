@@ -1,3 +1,4 @@
+import { alertDialog } from "./ui.js?v=20261221a";
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -27,7 +28,7 @@ function buildRows(){
 }
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
 function exportCsv(){
- const rows=lastRows;if(!rows.length){alert("There are no inventory records to export yet.");return;}
+ const rows=lastRows;if(!rows.length){alertDialog("There are no inventory records to export yet.");return;}
  const data=[["Product","Unit","Stock on hand","Reorder level","Sold 7 days","Sold 14 days","Sold 30 days","Average daily demand","Estimated days cover","Suggested reorder quantity","Urgency","Estimated purchase cost"]];
  rows.forEach(x=>data.push([x.name,x.unit,x.onHand,x.reorder,x.sold7,x.sold14,x.sold30,x.daily.toFixed(2),x.cover===null?"":x.cover.toFixed(1),x.suggest,x.urgency,x.suggest*x.cost]));
  const blob=new Blob(["\uFEFF"+data.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");

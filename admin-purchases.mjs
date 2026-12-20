@@ -1,3 +1,4 @@
+import { alertDialog } from "./ui.js?v=20261221a";
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -33,15 +34,15 @@ async function addSupplier(e){
   try{
     await addDoc(collection(db,"suppliers"),{name,phone:$("supplierPhone").value.trim(),location:$("supplierLocation").value.trim(),notes:$("supplierNotes").value.trim(),active:true,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     e.target.reset();
-  }catch(err){alert("Could not save supplier: "+err.message);}
+  }catch(err){alertDialog("Could not save supplier: "+err.message);}
 }
 async function receivePurchase(e){
   e.preventDefault();
   const supplierId=$("purchaseSupplier").value, productId=$("purchaseProduct").value;
   const qty=Number($("purchaseQty").value), unitCost=Number($("purchaseCost").value);
-  if(!supplierId||!productId||!Number.isInteger(qty)||qty<=0||!Number.isFinite(unitCost)||unitCost<0){alert("Choose a supplier and product, then enter a valid whole-number quantity and unit cost.");return;}
+  if(!supplierId||!productId||!Number.isInteger(qty)||qty<=0||!Number.isFinite(unitCost)||unitCost<0){alertDialog("Choose a supplier and product, then enter a valid whole-number quantity and unit cost.");return;}
   const supplier=suppliers.find(x=>x.id===supplierId), product=products.find(x=>x.id===productId);
-  if(!supplier||!product){alert("The selected supplier or product is no longer available. Refresh and try again.");return;}
+  if(!supplier||!product){alertDialog("The selected supplier or product is no longer available. Refresh and try again.");return;}
   const inventoryRef=doc(db,"inventory",productId), purchaseRef=doc(collection(db,"purchases")), movementRef=doc(collection(db,"inventoryMovements"));
   const reference=$("purchaseRef").value.trim(), notes=$("purchaseNotes").value.trim();
   const btn=$("purchaseSubmit");btn.disabled=true;btn.textContent="Saving…";
@@ -56,8 +57,8 @@ async function receivePurchase(e){
       tx.set(purchaseRef,{supplierId,supplierName:supplier.name,productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantity:qty,unitCost,totalCost:qty*unitCost,reference,notes,status:"received",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
       tx.set(movementRef,{productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",type:"purchase_received",quantity:qty,previousQty:before,newQty:after,reason:"Supplier purchase received",reference:reference||supplier.name,purchaseId:purchaseRef.id,supplierId,supplierName:supplier.name,unitCost,totalCost:qty*unitCost,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     });
-    e.target.reset();total();alert("Purchase received. Inventory and movement history have been updated.");
-  }catch(err){alert("Purchase was not received: "+err.message);}
+    e.target.reset();total();alertDialog("Purchase received. Inventory and movement history have been updated.");
+  }catch(err){alertDialog("Purchase was not received: "+err.message);}
   finally{if($("purchaseSubmit")){$("purchaseSubmit").disabled=false;$("purchaseSubmit").textContent="Receive stock";}}
 }
 onAuthStateChanged(auth,user=>{if(!user)stopPurchases();});

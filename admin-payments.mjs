@@ -1,3 +1,4 @@
+import { alertDialog } from "./ui.js?v=20261221a";
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -9,7 +10,7 @@ const CLOSED=new Set(["cancelled","returned"]);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG");
 const pending=new WeakSet();
-let observer=null,authStop=null;
+let observer=null,authStop=null,toggleBound=false;
 async function paymentsFor(id){
  const snap=await getDocs(query(collection(db,"orders",id,"payments"),orderBy("createdAt","asc")));
  return snap.docs.map(d=>({id:d.id,...d.data()}));
@@ -68,7 +69,7 @@ async function enhance(card){
    panel.querySelector("[data-payment-terms]").onchange=async e=>{
     const before=order.paymentTerms||"pay_on_delivery";e.target.disabled=true;
     try{await updateDoc(doc(db,"orders",id),{paymentTerms:e.target.value,paymentTermsUpdatedAt:serverTimestamp()});order.paymentTerms=e.target.value;}
-    catch(err){alert(err.message||"Could not update payment terms.");e.target.value=before;}
+    catch(err){alertDialog(err.message||"Could not update payment terms.");e.target.value=before;}
     finally{e.target.disabled=false;}
    };
    panel.querySelector("[data-payment-toggle]").onclick=()=>{panel.querySelector("[data-payment-form]").hidden=!panel.querySelector("[data-payment-form]").hidden;};
@@ -77,7 +78,7 @@ async function enhance(card){
     try{
      await recordPayment(id,{amount:panel.querySelector("[data-pay-amount]").value,method:panel.querySelector("[data-pay-method]").value,reference:panel.querySelector("[data-pay-reference]").value,note:panel.querySelector("[data-pay-note]").value});
      panel.remove();await enhance(card);
-    }catch(err){alert(err.message||"Could not record payment.");btn.disabled=false;btn.textContent="Save payment";}
+    }catch(err){alertDialog(err.message||"Could not record payment.");btn.disabled=false;btn.textContent="Save payment";}
    };
   }
   card.appendChild(panel);
@@ -87,9 +88,11 @@ async function enhance(card){
 function start(){
  const target=document.getElementById("ol");if(!target)return;
  if(observer)observer.disconnect();
- observer=new MutationObserver(()=>target.querySelectorAll("[data-order-card]").forEach(enhance));
+ observer=new MutationObserver(()=>target.querySelectorAll("[data-order-card]").forEach(c=>{if(c.open)enhance(c);}));
  observer.observe(target,{childList:true,subtree:true});
- target.querySelectorAll("[data-order-card]").forEach(enhance);
+ target.querySelectorAll("[data-order-card]").forEach(c=>{if(c.open)enhance(c);});
+ // Payment details load only when an order card is opened, so a long order list stays fast.
+ if(!toggleBound){target.addEventListener("toggle",e=>{const c=e.target;if(c&&c.matches&&c.matches("[data-order-card]")&&c.open)enhance(c);},true);toggleBound=true;}
 }
 export function initPaymentsAdmin(){
  if(authStop)return;

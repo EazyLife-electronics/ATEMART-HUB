@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{--g:#1b6b21;--o:#f26522;--bg:#f6f7f4;--card:#fff;--ink:#16221a;--mut:#5b6a5f;--line:#dfe5dc;--on:#fff}
-@media (prefers-color-scheme:dark){:root{--g:#5fbf68;--bg:#0e1710;--card:#16231a;--ink:#eef4ec;--mut:#9db0a1;--line:#27382b;--on:#0e1710}}
+:root{--g:#1b6b21;--o:#c2410c;--bg:#f6f7f4;--card:#fff;--ink:#16221a;--mut:#5b6a5f;--line:#dfe5dc;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--g:#5fbf68;--o:#ff9b6b;--bg:#0e1710;--card:#16231a;--ink:#eef4ec;--mut:#9db0a1;--line:#27382b;--on:#0e1710}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 .w{max-width:900px;margin:auto;padding:16px}
@@ -47,6 +47,22 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 .acts select{width:auto;margin:0;max-width:100%}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:18px;width:min(420px,calc(100% - 24px))}
 dialog::backdrop{background:rgba(0,0,0,.5)}
+:focus-visible{outline:3px solid #f9a61a;outline-offset:2px}
+button{min-height:44px}
+.chipb{min-height:40px}
+.lnk{padding:10px 14px}
+.tabs{flex-wrap:nowrap;overflow-x:auto;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin-top:6px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{white-space:nowrap;flex:none}
+.cnt{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:999px;background:#c2410c;color:#fff;font-size:12px;line-height:20px}
+.ocard>summary{list-style:none;cursor:pointer;display:grid;gap:6px}
+.ocard>summary::-webkit-details-marker{display:none}
+.ocard>summary::after{content:"Show details ▾";color:var(--g);font-size:13px;font-weight:600}
+.ocard[open]>summary::after{content:"Hide details ▴"}
+.ocard[open]>summary{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.otop{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ototal{font-weight:700;white-space:nowrap}
+.omid{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 </style>
 </head>
 <body>
@@ -60,7 +76,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <label for="cdA">Address</label><textarea id="cdA" rows="3" maxlength="500"></textarea>
 <div class="mut">Phone <strong id="cdP"></strong> cannot be changed. To use another number, add the customer again.</div>
 <div class="err" id="cdE" role="status"></div>
-<div class="acts"><button type="button" id="cdSave">Save</button><button type="button" class="sec" id="cdCancel">Cancel</button></div></dialog>
+<div class="acts"><button type="button" id="cdSave">Save</button><button type="button" class="sec" id="cdCancel">Cancel</button><button type="button" class="del" id="cdDel" style="margin-left:auto">Delete customer</button></div></dialog>
 <dialog id="blockDlg" aria-labelledby="bdT"><h2 id="bdT" style="margin:0 0 10px">Block customer</h2>
 <p id="bdWho" class="mut"></p>
 <label for="bdR">Reason (only admins see this)</label><textarea id="bdR" rows="3" maxlength="300" placeholder="e.g. Fake details, repeated registration"></textarea>
@@ -79,7 +95,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <section id="app" hidden>
 <div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t7">Reports</button></div>
 
-<div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals include approved orders only.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of approved sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
+<div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals count confirmed, out-for-delivery and delivered orders.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of confirmed sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
 
 <div id="pv">
 <button id="addNew" type="button" style="margin-top:14px">+ Add a product</button>
@@ -173,11 +189,12 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
 import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, limit, serverTimestamp, writeBatch, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { buildProductIndex, searchProducts, buildOrderIndex, searchOrders, productKeywordIdeas } from "./search.js?v=20261220s";
-import { initInventory, updateOrderStatusWithInventory } from "./admin-inventory.mjs?v=20261220d";
-import { initPurchases } from "./admin-purchases.mjs?v=20261220c";
-import { initReports } from "./admin-reports.mjs?v=20261220b";
-import "./admin-payments.mjs?v=20261220d";
-import { initStockInsights } from "./admin-stock-insights.mjs?v=20261220b";
+import { initInventory, updateOrderStatusWithInventory } from "./admin-inventory.mjs?v=20261221a";
+import { initPurchases } from "./admin-purchases.mjs?v=20261221a";
+import { initReports } from "./admin-reports.mjs?v=20261221a";
+import "./admin-payments.mjs?v=20261221a";
+import { initStockInsights } from "./admin-stock-insights.mjs?v=20261221a";
+import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v=20261221a";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
@@ -209,7 +226,7 @@ To approve it, create the document <code>adminAccess/${esc(u.uid)}</code> in Fir
     else gate("Could not reach the database. Check your connection and refresh.", "");
     return;
   }
-  show("app"); tab("t0"); renderDashboard(); initStockInsights(); loadProducts(); watchStaff(); watchClients();
+  show("app"); tab(tabFromHash()); renderDashboard(); initStockInsights(); loadProducts(); watchStaff(); watchClients();
 }
 
 $("in").onclick = () => openAuth("in");
@@ -221,7 +238,15 @@ $("gate").onclick = async e => {
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
 const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t6: "pu", t7: "rp" };
-function tab(id) { Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; }); if (id === "t5") initInventory(); if (id === "t6") initPurchases(); if (id === "t7") initReports(); }
+const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t6: "purchases", t7: "reports" };
+const tabFromHash = () => Object.keys(TABNAME).find(k => TABNAME[k] === location.hash.slice(1)) || "t0";
+function setTabCount(id, base, n) { $(id).innerHTML = esc(base) + (n ? `<span class="cnt" aria-label="${n} need attention">${n}</span>` : ""); }
+function tab(id) {
+  Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; });
+  if (id === "t5") initInventory(); if (id === "t6") initPurchases(); if (id === "t7") initReports();
+  try { history.replaceState(null, "", "#" + TABNAME[id]); } catch (_) {}
+  if ($(id).scrollIntoView) $(id).scrollIntoView({ inline: "center", block: "nearest" });
+}
 Object.keys(VIEWS).forEach(b => { $(b).onclick = () => tab(b); });
 
 function orderDate(o) {
@@ -240,11 +265,11 @@ function renderDashboard() {
   const monthOrders=approved.filter(o=>{const d=orderDate(o);return d&&d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")===month;});
   const pending=orders.filter(o=>o.status==="new").length, delivery=orders.filter(o=>o.status==="dispatched").length;
   const cards=[
-    ["Today's approved sales",nf(revenue(todayOrders))],
-    ["This month's approved sales",nf(revenue(monthOrders))],
+    ["Today's sales",nf(revenue(todayOrders))],
+    ["This month's sales",nf(revenue(monthOrders))],
     ["Awaiting approval",pending],
     ["Out for delivery",delivery],
-    ["Approved orders",approved.length],
+    ["Orders counted",approved.length],
     ["Products in catalogue",products.length]
   ];
   el.innerHTML=cards.map(x=>'<div class="card"><div class="mut">'+esc(x[0])+'</div><h2 style="margin:4px 0">'+esc(x[1])+'</h2></div>').join("");
@@ -260,7 +285,7 @@ function renderDashboard() {
   const top=[...best.values()].sort((a,b)=>b.qty-a.qty).slice(0,5);
   $("dashProducts").innerHTML=top.map((x,i)=>'<div class="mq"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' sold</span><span class="mut">'+moneyDash(x.sales)+'</span></div>').join("")||'<p class="mut">No approved sales yet. Product performance will appear here.</p>';
   const sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
-  $("dashStaff").innerHTML=sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' approved order(s)</span><span class="mut">'+moneyDash(x.sales)+'</span></div>').join("")||'<p class="mut">No approved sales yet.</p>';
+  $("dashStaff").innerHTML=sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' order(s)</span><span class="mut">'+moneyDash(x.sales)+'</span></div>').join("")||'<p class="mut">No approved sales yet.</p>';
 }
 const moneyDash=n=>nf(n);
 
@@ -304,13 +329,13 @@ $("missL").onclick = async e => {
   try {
     if (d.ma) {
       const pid = $("missL").querySelector(`select[data-ms="${CSS.escape(m.id)}"]`).value, p = products.find(x => x.id === pid);
-      if (!p) { alert("Choose the product first."); return; }
+      if (!p) { alertDialog("Choose the product first."); return; }
       const next = [...new Set([...termsOf(p), m.q])].slice(0, 30);
       await updateDoc(doc(db, "products", pid), { searchTerms: next });
     }
     await deleteDoc(doc(db, "searchMisses", m.id));
     loadProducts();
-  } catch (_) { alert("Could not save that. Refresh and try again."); }
+  } catch (_) { alertDialog("Could not save that. Refresh and try again."); }
 };
 $("skSuggest").onclick = () => {
   const have = $("sk").value.split(",").map(x => x.trim()).filter(Boolean);
@@ -588,7 +613,7 @@ $("f").onsubmit = async e => {
   if (saving) return;
   const tr = checkTiers();
   if (tr.error) { $("ferr").textContent = tr.error; return; }
-  if (tr.warn.length && !confirm(tr.warn.join("\n") + "\n\nSave anyway?")) return;
+  if (tr.warn.length && !(await confirmDialog({ title: "Check these prices", text: tr.warn.join("\n"), ok: "Save anyway" }))) return;
   saving = true; $("fs").disabled = true; $("fs").textContent = "Saving…"; $("ferr").textContent = "";
   try {
     if (selectedPhotoFiles.length) {          // photos picked but not uploaded yet: upload them now, so they are never lost
@@ -634,7 +659,7 @@ $("pl").onclick = async e => {
   }
   if (d.d) {
     const p = products.find(x => x.id === d.d);
-    if (confirm(`Delete "${p ? p.name : "this product"}"?\n\nCustomers will no longer see it. Past orders keep their own copy of the details.`)) {
+    if (await confirmDialog({ title: `Delete "${p ? p.name : "this product"}"?`, text: "Customers will no longer see it. Past orders keep their own copy of the details.", ok: "Delete product", danger: true })) {
       try { await deleteDoc(doc(db, "products", d.d)); toast("Product deleted"); loadProducts(); }
       catch (_) { toast("Could not delete. Try again."); }
     }
@@ -669,7 +694,7 @@ function watchClients() {
 const SBADGE = { pending: ["warn", "Waiting for approval"], approved: ["ok", "Approved"], suspended: ["bad", "Suspended"] };
 function renderStaff() {
   const pend = staff.filter(s => s.status === "pending").length;
-  $("t4").textContent = pend ? `Staff (${pend} new)` : "Staff";
+  setTabCount("t4", "Staff", pend);
   const order = { pending: 0, approved: 1, suspended: 2 };
   const list = staff.slice().sort((x, y) => (order[x.status] ?? 3) - (order[y.status] ?? 3) || String(x.name).localeCompare(String(y.name)));
   $("stL").innerHTML = list.length ? list.map(s => {
@@ -685,7 +710,7 @@ function renderStaff() {
 $("stL").onclick = async e => {
   const b = e.target.closest("[data-sid]"); if (!b) return;
   const s = staff.find(x => x.id === b.dataset.sid); if (!s) return;
-  if (b.dataset.sv === "suspended" && s.status === "approved" && !confirm(`Suspend ${s.name}? They lose access immediately.`)) return;
+  if (b.dataset.sv === "suspended" && s.status === "approved" && !(await confirmDialog({ title: `Suspend ${s.name}?`, text: "They lose access immediately.", ok: "Suspend", danger: true }))) return;
   try { await updateDoc(doc(db, "staff", s.id), { status: b.dataset.sv, approvedAt: serverTimestamp(), approvedBy: current.uid }); toast(`${s.name}: ${b.dataset.sv}`); }
   catch (_) { toast("Could not update. Try again."); }
 };
@@ -711,7 +736,7 @@ function renderClients() {
   const dups = dupSet(), q = fold2($("clientSearch").value), sm = $("clientSalesman").value;
   const counts = { all: clients.length, pending: 0, verified: 0, blocked: 0, dup: dups.size };
   clients.forEach(c => { if (counts[c.status] !== undefined) counts[c.status]++; });
-  $("t3").textContent = counts.pending ? `Customers (${counts.pending} to verify)` : "Customers";
+  setTabCount("t3", "Customers", counts.pending);
   $("clientChips").innerHTML = [["all", "All"], ["pending", "To verify"], ["verified", "Verified"], ["blocked", "Blocked"], ["dup", "Possible duplicates"]].map(([k, l]) => `<button type="button" class="chipb${cfilter === k ? " on" : ""}" data-cf="${k}">${l} (${counts[k]})</button>`).join("");
   let items = clients;
   if (cfilter === "dup") items = items.filter(c => dups.has(c.id)); else if (cfilter !== "all") items = items.filter(c => c.status === cfilter);
@@ -726,7 +751,7 @@ function renderClients() {
 <div class="mut">${esc(phoneShow(c.phone))} · ${esc(c.address)}</div>
 <div class="mut">Salesman: ${esc(c.salesmanName)} · Added ${esc(sdate(c.createdAt))}${dups.has(c.id) ? " · ⚠ Possible duplicate" : ""}${c.status === "blocked" && c.blockReason ? " · Reason: " + esc(c.blockReason) : ""}</div>
 <div class="acts"><a class="lnk" href="${tel.replace("+", "tel:+")}">Call</a>${act}${c.status !== "blocked" ? `<button class="del" data-cv="${id}" data-op="block">Block</button>` : ""}<button class="sec" data-cv="${id}" data-op="edit">Edit</button>
-<select data-cr="${id}" aria-label="Reassign ${esc(c.name)}"><option value="">Reassign to…</option>${opts}</select><button class="del" data-cv="${id}" data-op="delete">Delete</button></div></div>`;
+<select data-cr="${id}" aria-label="Reassign ${esc(c.name)}"><option value="">Reassign to…</option>${opts}</select></div></div>`;
   }).join("");
 }
 $("clientSearch").addEventListener("input", renderClients);
@@ -741,17 +766,22 @@ $("clientList").onclick = async e => {
     if (op === "unblock") { await updateDoc(doc(db, "clients", c.id), { status: "pending", blockReason: "" }); toast("Unblocked. Verify again when ready."); }
     if (op === "block") { blockClient = c; $("bdWho").textContent = `${c.name} · ${c.shopName} (${phoneShow(c.phone)})`; $("bdR").value = ""; $("blockDlg").showModal(); }
     if (op === "edit") { editClient = c; $("cdN").value = c.name; $("cdS").value = c.shopName; $("cdA").value = c.address; $("cdP").textContent = phoneShow(c.phone); $("cdE").textContent = ""; $("clientDlg").showModal(); }
-    if (op === "delete" && confirm(`Delete ${c.name} (${c.shopName})?\n\nThis removes the customer record. If they are a fake or a mistake, Block is usually better because it keeps the history.`)) { await deleteDoc(doc(db, "clients", c.id)); toast("Customer deleted"); }
   } catch (_) { toast("Could not update. Try again."); }
 };
 $("clientList").onchange = async e => {
   const id = e.target.dataset.cr, sid = e.target.value; if (!id || !sid) return;
   const s = staff.find(x => x.id === sid), c = clients.find(x => x.id === id); if (!s || !c) return;
-  if (!confirm(`Move ${c.name} to ${s.name}?`)) { renderClients(); return; }
+  if (!(await confirmDialog({ title: "Reassign customer?", text: `Move ${c.name} to ${s.name}?`, ok: "Reassign" }))) { renderClients(); return; }
   try { await updateDoc(doc(db, "clients", id), { salesmanId: s.id, salesmanName: s.name, reassignedAt: serverTimestamp() }); toast("Reassigned to " + s.name); }
   catch (_) { toast("Could not reassign. Try again."); renderClients(); }
 };
 $("cdCancel").onclick = () => $("clientDlg").close();
+$("cdDel").onclick = async () => {
+  const c = editClient; if (!c) return;
+  $("clientDlg").close();
+  if (!(await confirmDialog({ title: `Delete ${c.name}?`, text: "This removes the customer record. If they are fake or a mistake, Block is usually better because it keeps the history.", ok: "Delete customer", danger: true }))) return;
+  try { await deleteDoc(doc(db, "clients", c.id)); toast("Customer deleted"); } catch (_) { toast("Could not delete. Try again."); }
+};
 $("cdSave").onclick = async () => {
   const name = $("cdN").value.trim(), shopName = $("cdS").value.trim(), address = $("cdA").value.trim();
   if (!name || !shopName || !address) { $("cdE").textContent = "Name, shop name and address are all required."; return; }
@@ -769,7 +799,8 @@ const STATUSES = [["new", "New"], ["confirmed", "Confirmed"], ["dispatched", "Ou
 const SLABEL = Object.fromEntries(STATUSES);
 const NEXT_STATUS = { new: ["confirmed","dispatched","cancelled"], confirmed: ["dispatched","delivered","cancelled"], dispatched: ["delivered","cancelled"], delivered: ["returned"], cancelled: [], returned: [] };
 const BASE_TITLE = document.title;
-let sfilter = "all", unsubOrders = null;
+let sfilter = "all", unsubOrders = null, ordersShown = 25, ordersDirty = false;
+const orderOpen = new Map();      // remembers cards the admin opened or closed, across live updates
 const intl = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "234" + d.slice(1); return d; };
 function watchOrders() {
   if (unsubOrders) { unsubOrders(); unsubOrders = null; }
@@ -783,6 +814,8 @@ function watchOrders() {
   });
 }
 function renderOrders() {
+  const ae = document.activeElement;      // do not rebuild the list while someone is typing in an order card
+  if (ae && ae !== document.body && $("ol").contains(ae) && ae.matches("input,textarea")) { ordersDirty = true; return; }
   const q = $("orderSearch").value.trim();
   const r = q && oIdx ? searchOrders(oIdx, q) : { items: orders, closest: false };
   const counts = { all: orders.length };
@@ -792,52 +825,71 @@ function renderOrders() {
   if (sfilter !== "all") items = items.filter(o => o.status === sfilter);
   else if (!q) items = items.slice().sort((x, y) => (y.status === "new") - (x.status === "new"));   // new orders first
   const n = counts.new || 0;
-  $("t2").textContent = n ? `Orders (${n} new)` : "Orders";
+  setTabCount("t2", "Orders", n);
   document.title = (n ? `(${n}) ` : "") + BASE_TITLE;
   const sum = items.filter(o => o.status !== "cancelled").reduce((t, o) => t + (Number(o.total) || 0), 0);
   $("orderCount").textContent = !orders.length ? "" : `${items.length} of ${orders.length} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled`;
-  $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !items.length ? '<p class="mut">No matching orders. Try another filter, name, phone number, tracking code or item.</p>' : items.map(o => {
+  const shown = items.slice(0, ordersShown), more = items.length > shown.length ? `<button type="button" class="sec" data-more="1" style="width:100%">Show ${Math.min(25, items.length - shown.length)} more (${items.length - shown.length} left)</button>` : "";
+  $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !items.length ? '<p class="mut">No matching orders. Try another filter, name, phone number, tracking code or item.</p>' : shown.map(o => {
     const when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
     const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/[^\d+]/g, "");
     const wa = "https://wa.me/" + intl(o.phone) + "?text=" + encodeURIComponent("Hello " + o.name + ", this is ÀTẸMART HUB about your order " + code + ".");
     const opts = [[o.status, SLABEL[o.status] || o.status], ...(NEXT_STATUS[o.status] || []).map(k => [k, SLABEL[k] || k])];
-    return `<div class="card" data-order-card="${esc(o.id)}"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
+    const isOpen = orderOpen.has(o.id) ? orderOpen.get(o.id) : o.status === "new";
+    const short = o.createdAt && o.createdAt.toDate ? o.createdAt.toDate().toLocaleDateString("en-NG", { day: "numeric", month: "short" }) : "";
+    const sCls = { new: "warn", delivered: "ok", cancelled: "bad", returned: "bad" }[o.status] || "";
+    const pm = ["cancelled", "returned"].includes(o.status) ? null : ({ paid: ["ok", "Paid"], partial: ["warn", "Part paid"], unpaid: ["bad", "Unpaid"], overpaid: ["warn", "Overpaid"] }[o.paymentStatus || "unpaid"] || ["", "Unpaid"]);
+    return `<details class="card ocard" data-order-card="${esc(o.id)}" ${isOpen ? "open" : ""}><summary><span class="otop"><strong>${esc(o.name)}${o.clientShopName ? " · " + esc(o.clientShopName) : ""}</strong><span class="ototal">${nf(o.total)}</span></span><span class="omid"><span class="bdg ${sCls}">${esc(SLABEL[o.status] || o.status)}</span>${pm ? `<span class="bdg ${pm[0]}">${pm[1]}</span>` : ""}<span class="mut">${esc(o.trackingCode || o.id)} · ${esc(short)}</span></span></summary><div class="obody"><div class="item"><span class="mut">Status</span>
 <select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
 <div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.clientId ? phoneShow(o.phone) : o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : (o.createdByUid ? " · staff sale" : " · guest")}${o.clientShopName ? " · Shop: " + esc(o.clientShopName) : ""}${o.salesmanName ? " · Sold by: " + esc(o.salesmanName) : ""}</div>
 <div>${(o.items || []).map(i => (i.breakdown ? `${esc(i.name)}: ${esc(i.breakdown)} = ${nf(i.lineTotal)}` : `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`)).join("<br>")}</div>
 <div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a><button type="button" class="sec" data-print="${esc(o.id)}">Print order slip</button></div>
-<div class="acts"><select data-driver="${esc(o.id)}" aria-label="Delivery person for ${esc(code)}" style="width:auto;margin:0" ${["new","cancelled","delivered"].includes(o.status)?"disabled":""}><option value="">Unassigned</option>${deliveryStaff().map(s=>`<option value="${esc(s.id)}" ${o.deliveryUid===s.id?"selected":""}>${esc(s.name)} · ${s.role==="salesman"?"Salesman":"Delivery"}</option>`).join("")}</select><button type="button" class="sec" data-assign-delivery="${esc(o.id)}" ${["new","cancelled","delivered"].includes(o.status)?"disabled":""}>Assign delivery</button><span class="mut">${o.deliveryName?"Assigned: "+esc(o.deliveryName)+" · "+esc(o.deliveryStatus||"assigned"):"No delivery person assigned"}${o.deliveryNote?" · Issue: "+esc(o.deliveryNote):""}</span></div></div>`;
-  }).join("");
+<div class="acts"><span class="mut">Delivery</span><select data-driver="${esc(o.id)}" aria-label="Delivery person for ${esc(code)}" style="width:auto;margin:0" ${["new","cancelled","delivered"].includes(o.status)?"disabled":""}><option value="">Unassigned</option>${deliveryStaff().map(s=>`<option value="${esc(s.id)}" ${o.deliveryUid===s.id?"selected":""}>${esc(s.name)} · ${s.role==="salesman"?"Salesman":"Delivery"}</option>`).join("")}</select><span class="mut">${o.deliveryName?"Assigned: "+esc(o.deliveryName)+" · "+esc(o.deliveryStatus||"assigned"):"No delivery person assigned"}${o.deliveryNote?" · Issue: "+esc(o.deliveryNote):""}</span></div></div></details>`;
+  }).join("") + more;
 }
-$("ol").addEventListener("click", async e => {
-  const btn=e.target.closest("[data-assign-delivery]"); if(!btn)return;
-  const id=btn.dataset.assignDelivery, card=btn.closest("[data-order-card]"), select=card?.querySelector("[data-driver]"), person=deliveryStaff().find(s=>s.id===select?.value);
-  if(!person){alert("Choose an approved delivery staff member first.");return;}
-  const order=orders.find(o=>o.id===id);if(!order||!["confirmed","dispatched"].includes(order.status)){alert("Only confirmed orders can be assigned for delivery.");return;}
-  btn.disabled=true;
-  try{await updateDoc(doc(db,"orders",id),{deliveryUid:person.id,deliveryName:person.name||"",deliveryPhone:person.phone||"",deliveryStatus:"assigned",deliveryNote:"",deliveryAssignedAt:serverTimestamp(),deliveryAssignedBy:current.uid});toast("Delivery assigned to "+person.name);}
-  catch(err){alert("Could not assign delivery: "+err.message);renderOrders();}
-  finally{btn.disabled=false;}
-});
-$("orderSearch").addEventListener("input", renderOrders);
+async function assignDelivery(id, personId) {
+  const order = orders.find(o => o.id === id), person = deliveryStaff().find(s => s.id === personId);
+  if (!person) { renderOrders(); return; }
+  if (!order || !["confirmed", "dispatched"].includes(order.status)) { await alertDialog("Only confirmed orders can be assigned for delivery."); renderOrders(); return; }
+  if (!(await confirmDialog({ title: "Assign delivery?", text: `${person.name} will see order ${order.trackingCode || id} on their staff page.`, ok: "Assign" }))) { renderOrders(); return; }
+  try { await updateDoc(doc(db, "orders", id), { deliveryUid: person.id, deliveryName: person.name || "", deliveryPhone: person.phone || "", deliveryStatus: "assigned", deliveryNote: "", deliveryAssignedAt: serverTimestamp(), deliveryAssignedBy: current.uid }); toast("Delivery assigned to " + person.name); }
+  catch (err) { await alertDialog("Could not assign delivery: " + err.message); renderOrders(); }
+}
+$("orderSearch").addEventListener("input", () => { ordersShown = 25; renderOrders(); });
 $("ol").addEventListener("click", e => {
   const btn=e.target.closest("[data-print]"); if(!btn)return;
   const o=orders.find(x=>x.id===btn.dataset.print); if(!o)return;
-  const w=window.open("","_blank","width=760,height=800"); if(!w){alert("Allow pop-ups to print the order slip.");return;}
   const code=o.trackingCode||o.id, date=orderDate(o);
   const rows=(o.items||[]).map(i=>'<tr><td>'+esc(i.name||"Product")+(i.breakdown?'<small>'+esc(i.breakdown)+'</small>':'')+'</td><td>'+Number(i.qty||0)+'</td><td>'+nf(i.price)+'</td><td>'+nf(i.lineTotal??((Number(i.qty)||0)*(Number(i.price)||0)))+'</td></tr>').join("");
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>ÀtẹMart order '+esc(code)+'</title><style>body{font:14px Arial,sans-serif;color:#17231a;padding:28px;max-width:720px;margin:auto}h1{color:#064b29;margin:0}small{display:block;color:#666}p{margin:6px 0}.meta{background:#f4f7f3;padding:12px;border-radius:8px;margin:18px 0}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px 6px;border-bottom:1px solid #ddd;text-align:left}th:last-child,td:last-child{text-align:right}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:18px}.foot{margin-top:30px;color:#68766b;font-size:12px}</style></head><body><h1>ÀtẹMart</h1><p>Order slip</p><div class="meta"><strong>Tracking: '+esc(code)+'</strong><p>Date: '+esc(date?date.toLocaleString("en-NG"):"")+'</p><p>Status: '+esc(o.status||"new")+'</p><p>Customer: '+esc(o.name||"")+'</p><p>Phone: '+esc(o.phone||"")+'</p><p>Delivery address: '+esc(o.address||"")+'</p>'+(o.clientShopName?'<p>Shop: '+esc(o.clientShopName)+'</p>':'')+(o.salesmanName?'<p>Sold by: '+esc(o.salesmanName)+'</p>':'')+'</div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Order total: '+nf(o.total)+'</div><div class="foot">Thank you for shopping with ÀtẹMart. This is an order summary, not a proof of payment.</div><script>window.onload=()=>setTimeout(()=>window.print(),200);<\/script></body></html>');
-  w.document.close();
+  previewDialog({ title: "Order slip " + code, html: '<!doctype html><html><head><meta charset="utf-8"><title>ÀtẹMart order '+esc(code)+'</title><style>body{font:14px Arial,sans-serif;color:#17231a;padding:28px;max-width:720px;margin:auto}h1{color:#064b29;margin:0}small{display:block;color:#666}p{margin:6px 0}.meta{background:#f4f7f3;padding:12px;border-radius:8px;margin:18px 0}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px 6px;border-bottom:1px solid #ddd;text-align:left}th:last-child,td:last-child{text-align:right}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:18px}.foot{margin-top:30px;color:#68766b;font-size:12px}</style></head><body><h1>ÀtẹMart</h1><p>Order slip</p><div class="meta"><strong>Tracking: '+esc(code)+'</strong><p>Date: '+esc(date?date.toLocaleString("en-NG"):"")+'</p><p>Status: '+esc(SLABEL[o.status]||o.status||"New")+'</p><p>Customer: '+esc(o.name||"")+'</p><p>Phone: '+esc(o.phone||"")+'</p><p>Delivery address: '+esc(o.address||"")+'</p>'+(o.clientShopName?'<p>Shop: '+esc(o.clientShopName)+'</p>':'')+(o.salesmanName?'<p>Sold by: '+esc(o.salesmanName)+'</p>':'')+'</div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Order total: '+nf(o.total)+'</div><div class="foot">Thank you for shopping with ÀtẹMart. This is an order summary, not a proof of payment.</div></body></html>' });
 });
-$("statusChips").onclick = e => { const k = e.target.dataset.sf; if (!k) return; sfilter = k; renderOrders(); };
+$("statusChips").onclick = e => { const k = e.target.dataset.sf; if (!k) return; sfilter = k; ordersShown = 25; renderOrders(); };
+const CONFIRM_TEXT = {
+  confirmed: "Stock for these items will be deducted from inventory.",
+  dispatched: "The customer will see this order as out for delivery. Stock is deducted now if it was not already.",
+  delivered: "Only do this once the goods have been handed over.",
+  returned: "The returned goods go back into inventory.",
+  cancelled: "The order is closed. If stock was already deducted, it goes back into inventory."
+};
+const CONFIRM_OK = { confirmed: "Confirm order", dispatched: "Mark out for delivery", delivered: "Mark delivered", returned: "Mark returned", cancelled: "Cancel order" };
 $("ol").onchange = async e => {
+  if (e.target.dataset.driver) { await assignDelivery(e.target.dataset.driver, e.target.value); return; }
   const code = e.target.dataset.s; if (!code) return;
-  const next = e.target.value;
+  const next = e.target.value, order = orders.find(o => o.id === code);
+  if (!order || next === order.status) return;
+  const ok = await confirmDialog({ title: `Change to “${SLABEL[next] || next}”?`, text: `${order.name} · ${nf(order.total)} · ${order.trackingCode || code}\n\n${CONFIRM_TEXT[next] || ""}`, ok: CONFIRM_OK[next] || "Yes, change it", danger: next === "cancelled" || next === "returned" });
+  if (!ok) { renderOrders(); return; }
   e.target.disabled = true;
   try { await updateOrderStatusWithInventory(code, next); toast("Order updated"); }
-  catch (err) { alert(err.message || "Could not update this order. Refresh and try again."); renderOrders(); }
+  catch (err) { await alertDialog(err.message || "Could not update this order. Refresh and try again."); renderOrders(); }
   finally { e.target.disabled = false; }
 };
+$("ol").addEventListener("click", e => {
+  if (e.target.closest("[data-more]")) { ordersShown += 25; renderOrders(); return; }
+  const sum = e.target.closest("summary");
+  if (sum) { const card = sum.parentElement; setTimeout(() => orderOpen.set(card.dataset.orderCard, card.open), 0); }
+});
+$("ol").addEventListener("focusout", () => { if (ordersDirty) { ordersDirty = false; setTimeout(renderOrders, 0); } });
 </script>
 </body>
 </html>
