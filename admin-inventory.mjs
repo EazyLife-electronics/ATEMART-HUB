@@ -120,7 +120,7 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     }
     for(const c of changes){
       const p=products.find(x=>x.id===c.id);
-      tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:number(c.data.reorderLevel),costPrice:number(c.data.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:c.data.reorderLevel==null?2:number(c.data.reorderLevel),costPrice:number(c.data.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       const movement=doc(collection(db,"inventoryMovements"));
       tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     }
