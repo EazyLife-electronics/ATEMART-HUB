@@ -74,6 +74,19 @@ service cloud.firestore {
         && request.resource.data.address is string && request.resource.data.address.size() <= 500;
     }
 
+    // Public checkout can read only the deliberately public bank account details.
+    // Never store private credentials or API secrets in this document.
+    match /publicSettings/{settingId} {
+      allow get, list: if settingId == "paymentAccounts";
+      allow create, update: if isAdmin() && settingId == "paymentAccounts"
+        && request.resource.data.keys().hasOnly(["accounts","updatedAt","updatedByUid"])
+        && request.resource.data.accounts is list
+        && request.resource.data.accounts.size() <= 2
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedByUid == request.auth.uid;
+      allow delete: if isAdmin() && settingId == "paymentAccounts";
+    }
+
     match /products/{productId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -101,11 +114,14 @@ service cloud.firestore {
       // Salesmen may list only their own sales, using a query constrained by salesmanId.
       allow list: if isStaffRole('salesman') && resource.data.get('salesmanId', null) == request.auth.uid;
 
-      allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email','createdByUid','salesmanId','salesmanName','clientId','clientShopName','deliveryUid','deliveryName','deliveryStatus','deliveryAssignedAt'])
+      allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email','createdByUid','salesmanId','salesmanName','clientId','clientShopName','deliveryUid','deliveryName','deliveryStatus','deliveryAssignedAt','paymentMethod','paymentAccountId','paymentAccountSnapshot'])
         && request.resource.data.keys().hasAll(['name','phone','address','items','total','status','createdAt','trackingCode'])
         && orderId.matches('AT-[A-Z0-9]{8,10}')
         && request.resource.data.trackingCode == orderId
         && request.resource.data.status == 'new'
+        && (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod in ['bank_transfer','arrange'])
+        && (!('paymentAccountId' in request.resource.data) || (request.resource.data.paymentMethod == 'bank_transfer' && request.resource.data.paymentAccountId is string && request.resource.data.paymentAccountId.size() <= 64))
+        && (!('paymentAccountSnapshot' in request.resource.data) || (request.resource.data.paymentMethod == 'bank_transfer' && request.resource.data.paymentAccountSnapshot is map && request.resource.data.paymentAccountSnapshot.keys().hasOnly(['bankName','accountName','accountNumber','label']) && cleanStr(request.resource.data.paymentAccountSnapshot.bankName, 100) && cleanStr(request.resource.data.paymentAccountSnapshot.accountName, 120) && cleanStr(request.resource.data.paymentAccountSnapshot.accountNumber, 30)))
         && request.resource.data.createdAt == request.time
         && request.resource.data.items is list
         && request.resource.data.items.size() > 0
