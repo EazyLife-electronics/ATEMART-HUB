@@ -31,6 +31,10 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 .mq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
 .mq select{width:auto;max-width:100%;margin:0;flex:1;min-width:140px}
 [hidden]{display:none!important}
+.lnk{display:inline-block;margin:6px 6px 0 0;padding:6px 12px;border:1px solid var(--g);border-radius:999px;color:var(--g);text-decoration:none;font-weight:600;font-size:14px}
+.chipb{padding:6px 12px;font-size:14px;margin:0 6px 8px 0;border-radius:999px;background:none;color:var(--g)}
+.chipb.on{background:var(--g);color:var(--on)}
+#statusChips{margin:6px 0 4px}
 </style>
 </head>
 <body>
@@ -57,7 +61,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <label for="nm">Name</label><input id="nm" required placeholder="Rice, 50kg bag">
 <div class="two">
 <div><label for="ct">Category</label><input id="ct" required placeholder="Grains"></div>
-<div><label for="un">Unit</label><input id="un" required placeholder="bag"></div>
+<div><label for="un">Unit (singular, e.g. bag)</label><input id="un" required placeholder="bag"></div>
 </div>
 <label for="tr">Price breaks (minimum quantity : price per unit, separated by commas)</label>
 <input id="tr" required placeholder="1:78000, 5:76000, 20:74000">
@@ -96,7 +100,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <div id="ov" hidden><h2>Orders</h2>
 <label for="orderSearch">Search orders</label>
 <input id="orderSearch" type="search" placeholder="Name, phone, tracking code, item, “today”, “delivered”, “over 50000”…">
-<div id="orderCount" class="mut" aria-live="polite"></div><div id="ol"></div></div>
+<div id="statusChips"></div><div id="orderCount" class="mut" aria-live="polite"></div><div id="ol"></div></div>
 </section>
 </div>
 
@@ -121,7 +125,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 </script>
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
-import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, limit, serverTimestamp, writeBatch, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { buildProductIndex, searchProducts, buildOrderIndex, searchOrders, productKeywordIdeas } from "./search.js?v=20261220s";
 
 window.__atemartAdminStarted = true;
@@ -135,7 +139,7 @@ function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = but
 
 onAuthStateChanged(auth, u => {
   current = u; $("out").hidden = !u;
-  if (u) check(u); else show("login");
+  if (u) check(u); else { if (unsubOrders) { unsubOrders(); unsubOrders = null; } show("login"); }
 });
 document.addEventListener("auth-profile", () => { if (current) check(current); });
 
@@ -145,7 +149,7 @@ async function check(u) {
       '<button data-rv="1">Resend link</button> <button class="sec" data-rf="1">I’ve verified</button>');
     return;
   }
-  try { await loadOrders(); }
+  try { await watchOrders(); }
   catch (e) {
     if (e.code === "permission-denied") gate(
       `<strong>${esc(u.email)}</strong> is signed in but is not an approved admin yet.<br><br>
@@ -463,28 +467,59 @@ $("pl").onclick = async e => {
   if (d.d && confirm("Delete this product?")) { await deleteDoc(doc(db, "products", d.d)); loadProducts(); }
 };
 
-/* ---------- Orders ---------- */
-async function loadOrders() {
-  const snap = await getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc")));
-  orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  oIdx = buildOrderIndex(orders);
-  renderOrders();
+/* ---------- Orders (live: new orders appear without refreshing) ---------- */
+const STATUSES = [["new", "New"], ["confirmed", "Confirmed"], ["dispatched", "Out for delivery"], ["delivered", "Delivered"], ["cancelled", "Cancelled"]];
+const SLABEL = Object.fromEntries(STATUSES);
+const BASE_TITLE = document.title;
+let sfilter = "all", unsubOrders = null;
+const intl = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "234" + d.slice(1); return d; };
+function watchOrders() {
+  if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+  return new Promise((resolve, reject) => {
+    let first = true;
+    unsubOrders = onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
+      orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      oIdx = buildOrderIndex(orders); renderOrders();
+      if (first) { first = false; resolve(); }
+    }, err => { if (first) { first = false; reject(err); } });
+  });
 }
 function renderOrders() {
   const q = $("orderSearch").value.trim();
   const r = q && oIdx ? searchOrders(oIdx, q) : { items: orders, closest: false };
-  const sum = r.items.filter(o => o.status !== "cancelled").reduce((t, o) => t + (Number(o.total) || 0), 0);
-  $("orderCount").textContent = !orders.length ? "" : q ? `${r.items.length} of ${orders.length} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled` : `${orders.length} order(s)`;
-  $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !r.items.length ? '<p class="mut">No matching orders. Try a name, phone number, tracking code or item.</p>' : r.items.map(o => {
+  const counts = { all: orders.length };
+  STATUSES.forEach(([k]) => { counts[k] = orders.filter(o => o.status === k).length; });
+  $("statusChips").innerHTML = [["all", "All"], ...STATUSES].map(([k, l]) => `<button type="button" class="chipb${sfilter === k ? " on" : ""}" data-sf="${k}">${l} (${counts[k] || 0})</button>`).join("");
+  let items = r.items;
+  if (sfilter !== "all") items = items.filter(o => o.status === sfilter);
+  else if (!q) items = items.slice().sort((x, y) => (y.status === "new") - (x.status === "new"));   // new orders first
+  const n = counts.new || 0;
+  $("t2").textContent = n ? `Orders (${n} new)` : "Orders";
+  document.title = (n ? `(${n}) ` : "") + BASE_TITLE;
+  const sum = items.filter(o => o.status !== "cancelled").reduce((t, o) => t + (Number(o.total) || 0), 0);
+  $("orderCount").textContent = !orders.length ? "" : `${items.length} of ${orders.length} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled`;
+  $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !items.length ? '<p class="mut">No matching orders. Try another filter, name, phone number, tracking code or item.</p>' : items.map(o => {
     const when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
+    const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/[^\d+]/g, "");
+    const wa = "https://wa.me/" + intl(o.phone) + "?text=" + encodeURIComponent("Hello " + o.name + ", this is ÀTẸMART HUB about your order " + code + ".");
+    const opts = SLABEL[o.status] ? STATUSES : [...STATUSES, [o.status, o.status]];
     return `<div class="card"><div class="item"><strong>${esc(o.name)} · ${nf(o.total)}</strong>
-<select data-s="${esc(o.id)}" style="width:auto;margin:0">${["new", "confirmed", "delivered", "cancelled"].map(x => `<option ${o.status === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
-<div class="mut">${esc(o.trackingCode || o.id)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : " · guest"}</div>
-<div>${(o.items || []).map(i => `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`).join("<br>")}</div></div>`;
+<select data-s="${esc(o.id)}" aria-label="Status for ${esc(code)}" style="width:auto;margin:0">${opts.map(([k, l]) => `<option value="${esc(k)}" ${o.status === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+<div class="mut">${esc(code)} · ${esc(when)} · ${esc(o.phone)} · ${esc(o.address)}${o.email ? " · " + esc(o.email) : " · guest"}</div>
+<div>${(o.items || []).map(i => `${i.qty} × ${esc(i.name)} @ ${nf(i.price)}`).join("<br>")}</div>
+<div><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${wa}" target="_blank" rel="noopener">WhatsApp customer</a></div></div>`;
   }).join("");
 }
 $("orderSearch").addEventListener("input", renderOrders);
-$("ol").onchange = async e => { const code = e.target.dataset.s; if (!code) return; const batch = writeBatch(db); batch.update(doc(db, "orders", code), { status: e.target.value }); batch.update(doc(db, "orderTracking", code), { status: e.target.value }); try { await batch.commit(); const o = orders.find(x => x.id === code); if (o) { o.status = e.target.value; oIdx = buildOrderIndex(orders); } } catch (_) { alert("Could not update this order. Refresh and try again."); } };
+$("statusChips").onclick = e => { const k = e.target.dataset.sf; if (!k) return; sfilter = k; renderOrders(); };
+$("ol").onchange = async e => {
+  const code = e.target.dataset.s; if (!code) return;
+  const batch = writeBatch(db);
+  batch.update(doc(db, "orders", code), { status: e.target.value });
+  batch.update(doc(db, "orderTracking", code), { status: e.target.value });
+  try { await batch.commit(); }
+  catch (_) { alert("Could not update this order. Refresh and try again."); renderOrders(); }
+};
 </script>
 </body>
 </html>
