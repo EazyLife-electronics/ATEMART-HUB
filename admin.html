@@ -213,7 +213,7 @@ $("gate").onclick = async e => {
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
 const VIEWS = { t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv" };
-function tab(id) { Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; }); }
+function tab(id) { Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; }); if (id === "t5") initInventory(); }
 Object.keys(VIEWS).forEach(b => { $(b).onclick = () => tab(b); });
 
 /* ---------- Products ---------- */
