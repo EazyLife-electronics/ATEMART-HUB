@@ -128,7 +128,10 @@ service cloud.firestore {
         && (!('clientId' in request.resource.data) || ('createdByUid' in request.resource.data
           && cleanStr(request.resource.data.clientId, 20)
           && canSellToClient(request.resource.data.clientId)
-          && request.resource.data.clientShopName == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.shopName))
+          && request.resource.data.clientShopName == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.shopName
+          && request.resource.data.name == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.name
+          && request.resource.data.phone == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.phone
+          && request.resource.data.address == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.address))
         && hasMatchingTracking(orderId);
 
       allow update, delete: if isAdmin();
