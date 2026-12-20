@@ -320,7 +320,7 @@ import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification 
 import { collection, getDocs, getDoc, setDoc, deleteDoc, doc, serverTimestamp, orderBy, query, where, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold, buildProductIndex, searchProducts, suggestProducts } from "./search.js?v=20261220s";
 import { WHATSAPP } from "./firebase-config.js";
-import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221b";
+import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 
 let P = [], cart = {}, cat = "All", term = "", user = null, paymentAccounts = [];
 let isAdmin = false, isSalesman = false, staffSale = false, sellerName = "", staffClients = [], selectedClient = null;

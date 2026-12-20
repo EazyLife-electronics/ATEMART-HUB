@@ -1,4 +1,4 @@
-import { alertDialog } from "./ui.js?v=20261221a";
+import { alertDialog, previewDialog } from "./ui.js?v=20261221a";
 import { auth, db } from "./auth.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -12,9 +12,10 @@ function render(){
  const panel=$("rp");if(!panel)return;
  if(!panel.querySelector("#reportForm")){
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
-  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button></div></form></div><div id="reportOutput"></div>';
+  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button><button type="button" class="sec" id="reportPdf">Preview / save PDF</button></div></form></div><div id="reportOutput"></div>';
   $("reportForm").onsubmit=e=>{e.preventDefault();draw();};
   $("reportCsv").onclick=exportCsv;
+   $("reportPdf").onclick=exportPdf;
  }
  draw();
 }
@@ -44,6 +45,37 @@ function draw(){
  '<div class="card"><h2 style="margin-top:0">Best-selling products</h2>'+top.map((x,i)=>'<div class="mq"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' units</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Sales performance</h2>'+sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' orders</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Order breakdown</h2>'+rows.map(x=>'<div class="mq"><strong>'+esc(x.order.trackingCode||x.order.id)+'</strong><span>'+esc(x.order.name||"Customer")+'</span><span>'+money(x.revenue)+'</span><span class="mut">COGS '+money(x.cogs)+' · Profit '+money(x.profit)+'</span></div>').join("")+'</div>';
+}
+function exportPdf(){
+ const result=getRows();if(result.error){alertDialog(result.error);return;}
+ const rows=result.rows,from=$("reportFrom").value,to=$("reportTo").value;
+ const rev=rows.reduce((s,x)=>s+x.revenue,0),paid=rows.reduce((s,x)=>s+x.paid,0),balance=rows.reduce((s,x)=>s+x.balance,0),cogs=rows.reduce((s,x)=>s+x.cogs,0),profit=rev-cogs;
+ const products=new Map(),staff=new Map();
+ rows.forEach(x=>{
+  x.productCosts.forEach(p=>{const r=products.get(p.id)||{name:p.name,qty:0,sales:0};r.qty+=p.qty;r.sales+=p.sales;products.set(p.id,r);});
+  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0};r.orders++;r.sales+=x.revenue;staff.set(key,r);
+ });
+ const top=[...products.values()].sort((a,b)=>b.sales-a.sales).slice(0,12),sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
+ const cash=n=>"NGN "+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
+ const cell=s=>esc(s==null?"":s);
+ const productRows=top.map((x,i)=>`<tr><td>${i+1}</td><td>${cell(x.name)}</td><td class="r">${x.qty.toLocaleString("en-NG")}</td><td class="r">${cash(x.sales)}</td></tr>`).join("");
+ const staffRows=sellers.map(x=>`<tr><td>${cell(x.name)}</td><td class="r">${x.orders}</td><td class="r">${cash(x.sales)}</td></tr>`).join("");
+ const orderRows=rows.map(x=>`<tr><td>${cell(x.order.trackingCode||x.order.id)}</td><td>${x.date.toLocaleDateString("en-NG")}</td><td>${cell(x.order.name||"Customer")}</td><td>${cell(x.order.salesmanName||"Online / direct")}</td><td class="r">${cash(x.revenue)}</td><td class="r">${cash(x.paid)}</td><td class="r">${cash(x.balance)}</td><td class="r">${cash(x.cogs)}</td><td class="r">${cash(x.profit)}</td></tr>`).join("");
+ const html=`<!doctype html><html><head><meta charset="utf-8"><title>ÀtẹMart sales report</title><style>
+ *{box-sizing:border-box}body{font:11px/1.4 Arial,sans-serif;color:#1d2b21;margin:0}.page{padding:22px 26px;max-width:1200px;margin:auto}
+ header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #087a32;padding-bottom:12px}h1{margin:0;color:#064b29;font-size:25px}h2{color:#064b29;font-size:14px;margin:20px 0 8px}.sub{color:#667469;margin-top:4px}.meta{text-align:right;color:#526257}
+ .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0}.kpi{border:1px solid #dce5dc;border-radius:7px;padding:10px}.kpi span{display:block;color:#647268;font-size:9px;text-transform:uppercase}.kpi strong{display:block;color:#064b29;font-size:14px;margin-top:5px}
+ .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th{background:#064b29;color:white;text-align:left;font-size:9px;text-transform:uppercase;padding:7px 6px}td{padding:6px;border-bottom:1px solid #e1e8e0;vertical-align:top}tbody tr:nth-child(even){background:#f6f9f5}.r{text-align:right;white-space:nowrap}
+ .note{font-size:9px;color:#68766b;margin-top:8px}.foot{border-top:1px solid #dce5dc;padding-top:8px;margin-top:18px;color:#778279;font-size:9px;display:flex;justify-content:space-between}
+ @page{size:A4 landscape;margin:10mm}@media print{.page{max-width:none;padding:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}}
+ </style></head><body><main class="page"><header><div><h1>ÀtẹMart</h1><div class="sub">SALES &amp; PROFIT PERFORMANCE REPORT</div></div><div class="meta"><b>Reporting period</b><br>${from} to ${to}<br>Generated ${new Date().toLocaleString("en-NG")}</div></header>
+ <section class="kpis"><div class="kpi"><span>Sales</span><strong>${cash(rev)}</strong></div><div class="kpi"><span>Collected</span><strong>${cash(paid)}</strong></div><div class="kpi"><span>Receivables</span><strong>${cash(balance)}</strong></div><div class="kpi"><span>Estimated COGS</span><strong>${cash(cogs)}</strong></div><div class="kpi"><span>Estimated gross profit</span><strong>${cash(profit)}</strong></div><div class="kpi"><span>Approved orders</span><strong>${rows.length}</strong></div></section>
+ <div class="cols"><section><h2>Best-selling products</h2><table><thead><tr><th>#</th><th>Product</th><th class="r">Qty</th><th class="r">Sales</th></tr></thead><tbody>${productRows||'<tr><td colspan="4">No sales in this period.</td></tr>'}</tbody></table></section>
+ <section><h2>Sales performance by staff / channel</h2><table><thead><tr><th>Salesperson / channel</th><th class="r">Orders</th><th class="r">Sales</th></tr></thead><tbody>${staffRows||'<tr><td colspan="3">No sales in this period.</td></tr>'}</tbody></table></section></div>
+ <h2>Order-level breakdown</h2><table><thead><tr><th>Order ref</th><th>Date</th><th>Customer</th><th>Salesperson / channel</th><th class="r">Sales</th><th class="r">Collected</th><th class="r">Balance</th><th class="r">Est. COGS</th><th class="r">Est. profit</th></tr></thead><tbody>${orderRows||'<tr><td colspan="9">No approved orders in this period.</td></tr>'}</tbody></table>
+ <p class="note">Only confirmed, dispatched and delivered orders are included. Gross profit and cost of goods are estimates based on the latest recorded inventory cost per product; they are not historical purchase-cost valuations. Returned and cancelled orders are excluded.</p>
+ <footer class="foot"><span>ÀtẹMart · Shop Smart. Live Better.</span><span>Confidential business report · ${from} to ${to}</span></footer></main></body></html>`;
+ previewDialog({title:"Sales report · "+from+" to "+to,html,printLabel:"Print / Save PDF"});
 }
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
 function exportCsv(){
