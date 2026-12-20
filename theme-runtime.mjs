@@ -1,0 +1,11 @@
+import { db } from "./auth.js";
+import { doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initTheme, mountSwitch } from "./theme.js";
+const ref=doc(db,"siteSettings","theme");
+const readTheme=async()=>{const s=await getDoc(ref);return s.exists()?s.data():null;};
+const surface=location.pathname.includes("admin")?"admin":location.pathname.includes("staff")?"staff":"shop";
+const ctl=initTheme({surface,getSettings:readTheme});
+const host=document.createElement("div");host.id="atemartThemeSwitch";
+host.style.cssText="position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:10020;filter:drop-shadow(0 2px 8px rgba(0,0,0,.18))";
+document.body.appendChild(host);mountSwitch(host);
+let first=true;onSnapshot(ref,s=>{if(!first)ctl?.refresh(s.exists()?s.data():null);first=false;},()=>{});
