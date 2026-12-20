@@ -161,8 +161,10 @@ button{min-height:44px}
 <div id="stL"></div></div>
 
 <div id="ov" hidden><h2>Orders</h2>
-<label for="orderSearch">Search orders</label>
-<input id="orderSearch" type="search" placeholder="Name, phone, tracking code, item, “today”, “delivered”, “over 50000”…">
+<div class="tabs" style="margin:8px 0 12px"><button type="button" id="ordersActive">Active orders</button><button type="button" class="sec" id="ordersArchive">Order archive</button></div>
+<label for="orderSearch">Search orders</label><input id="orderSearch" type="search" placeholder="Name, phone, tracking code or item…">
+<div class="two"><div><label for="orderFrom">From date</label><input id="orderFrom" type="date"></div><div><label for="orderTo">To date</label><input id="orderTo" type="date"></div></div>
+<div class="item"><button type="button" class="sec" id="clearOrderDates">Clear dates</button><span class="mut" id="orderModeHint">Orders needing attention</span></div>
 <div id="statusChips"></div><div id="orderCount" class="mut" aria-live="polite"></div><div id="ol"></div></div>
 </section>
 </div>
@@ -802,7 +804,7 @@ const STATUSES = [["new", "New"], ["confirmed", "Confirmed"], ["dispatched", "Ou
 const SLABEL = Object.fromEntries(STATUSES);
 const NEXT_STATUS = { new: ["confirmed","dispatched","cancelled"], confirmed: ["dispatched","delivered","cancelled"], dispatched: ["delivered","cancelled"], delivered: ["returned"], cancelled: [], returned: [] };
 const BASE_TITLE = document.title;
-let sfilter = "all", unsubOrders = null, ordersShown = 25, ordersDirty = false;
+let sfilter = "all", orderMode = "active", unsubOrders = null, ordersShown = 25, ordersDirty = false;
 const orderOpen = new Map();      // remembers cards the admin opened or closed, across live updates
 const intl = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "234" + d.slice(1); return d; };
 function watchOrders() {
@@ -821,17 +823,31 @@ function renderOrders() {
   if (ae && ae !== document.body && $("ol").contains(ae) && ae.matches("input,textarea")) { ordersDirty = true; return; }
   const q = $("orderSearch").value.trim();
   const r = q && oIdx ? searchOrders(oIdx, q) : { items: orders, closest: false };
-  const counts = { all: orders.length };
-  STATUSES.forEach(([k]) => { counts[k] = orders.filter(o => o.status === k).length; });
-  $("statusChips").innerHTML = [["all", "All"], ...STATUSES].map(([k, l]) => `<button type="button" class="chipb${sfilter === k ? " on" : ""}" data-sf="${k}">${l} (${counts[k] || 0})</button>`).join("");
-  let items = r.items;
-  if (sfilter !== "all") items = items.filter(o => o.status === sfilter);
-  else if (!q) items = items.slice().sort((x, y) => (y.status === "new") - (x.status === "new"));   // new orders first
-  const n = counts.new || 0;
+  const archived = ["delivered", "cancelled", "returned"];
+  const allowed = orderMode === "archive" ? archived : ["new", "confirmed", "dispatched"];
+  const from = $("orderFrom").value ? new Date($("orderFrom").value + "T00:00:00") : null;
+  const to = $("orderTo").value ? new Date($("orderTo").value + "T23:59:59.999") : null;
+  const scoped = r.items.filter(o => {
+    if (!allowed.includes(o.status)) return false;
+    const d = orderDate(o);
+    if (from && (!d || d < from)) return false;
+    if (to && (!d || d > to)) return false;
+    return true;
+  });
+  const counts = { all: scoped.length };
+  const visibleStatuses = STATUSES.filter(([k]) => allowed.includes(k));
+  visibleStatuses.forEach(([k]) => { counts[k] = scoped.filter(o => o.status === k).length; });
+  $("ordersActive").className = orderMode === "active" ? "" : "sec";
+  $("ordersArchive").className = orderMode === "archive" ? "" : "sec";
+  $("orderModeHint").textContent = orderMode === "archive" ? "Completed and closed orders" : "Orders needing attention";
+  $("statusChips").innerHTML = [["all", "All"], ...visibleStatuses].map(([k, l]) => `<button type="button" class="chipb${sfilter === k ? " on" : ""}" data-sf="${k}">${l} (${counts[k] || 0})</button>`).join("");
+  let items = sfilter === "all" ? scoped : scoped.filter(o => o.status === sfilter);
+  if (sfilter === "all" && !q) items = items.slice().sort((x, y) => (y.status === "new") - (x.status === "new"));
+  const n = orders.filter(o => o.status === "new").length;
   setTabCount("t2", "Orders", n);
   document.title = (n ? `(${n}) ` : "") + BASE_TITLE;
   const sum = items.filter(o => o.status !== "cancelled").reduce((t, o) => t + (Number(o.total) || 0), 0);
-  $("orderCount").textContent = !orders.length ? "" : `${items.length} of ${orders.length} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled`;
+  $("orderCount").textContent = !items.length ? (orderMode === "archive" ? "No archived orders match these filters." : "No active orders match these filters.") : `${items.length} matching ${orderMode === "archive" ? "archived" : "active"} order(s)${r.closest ? " (closest)" : ""} · ${nf(sum)} excluding cancelled`;
   const shown = items.slice(0, ordersShown), more = items.length > shown.length ? `<button type="button" class="sec" data-more="1" style="width:100%">Show ${Math.min(25, items.length - shown.length)} more (${items.length - shown.length} left)</button>` : "";
   $("ol").innerHTML = !orders.length ? '<p class="mut">No orders yet.</p>' : !items.length ? '<p class="mut">No matching orders. Try another filter, name, phone number, tracking code or item.</p>' : shown.map(o => {
     const when = o.createdAt ? o.createdAt.toDate().toLocaleString("en-NG") : "";
@@ -867,6 +883,11 @@ $("ol").addEventListener("click", e => {
   previewDialog({ title: "Order slip " + code, html: '<!doctype html><html><head><meta charset="utf-8"><title>ÀtẹMart order '+esc(code)+'</title><style>body{font:14px Arial,sans-serif;color:#17231a;padding:28px;max-width:720px;margin:auto}h1{color:#064b29;margin:0}small{display:block;color:#666}p{margin:6px 0}.meta{background:#f4f7f3;padding:12px;border-radius:8px;margin:18px 0}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:10px 6px;border-bottom:1px solid #ddd;text-align:left}th:last-child,td:last-child{text-align:right}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:18px}.foot{margin-top:30px;color:#68766b;font-size:12px}</style></head><body><h1>ÀtẹMart</h1><p>Order slip</p><div class="meta"><strong>Tracking: '+esc(code)+'</strong><p>Date: '+esc(date?date.toLocaleString("en-NG"):"")+'</p><p>Status: '+esc(SLABEL[o.status]||o.status||"New")+'</p><p>Customer: '+esc(o.name||"")+'</p><p>Phone: '+esc(o.phone||"")+'</p><p>Delivery address: '+esc(o.address||"")+'</p>'+(o.clientShopName?'<p>Shop: '+esc(o.clientShopName)+'</p>':'')+(o.salesmanName?'<p>Sold by: '+esc(o.salesmanName)+'</p>':'')+'</div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Order total: '+nf(o.total)+'</div><div class="foot">Thank you for shopping with ÀtẹMart. This is an order summary, not a proof of payment.</div></body></html>' });
 });
 $("statusChips").onclick = e => { const k = e.target.dataset.sf; if (!k) return; sfilter = k; ordersShown = 25; renderOrders(); };
+function setOrderMode(mode) { orderMode = mode; sfilter = "all"; ordersShown = 25; renderOrders(); }
+$("ordersActive").onclick = () => setOrderMode("active");
+$("ordersArchive").onclick = () => setOrderMode("archive");
+["orderFrom", "orderTo"].forEach(id => $(id).addEventListener("change", () => { ordersShown = 25; renderOrders(); }));
+$("clearOrderDates").onclick = () => { $("orderFrom").value = ""; $("orderTo").value = ""; ordersShown = 25; renderOrders(); };
 const CONFIRM_TEXT = {
   confirmed: "Stock for these items will be deducted from inventory.",
   dispatched: "The customer will see this order as out for delivery. Stock is deducted now if it was not already.",
