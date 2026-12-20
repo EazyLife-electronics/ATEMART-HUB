@@ -2,10 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Admin privileges come from an owner-managed record: adminAccess/{uid}
-    // with role "admin" and status "approved". You create it by hand in the Firebase
-    // console, so a customer can never make themselves an admin.
-    // The email must also be verified (Google accounts always are).
+    // Admin privileges are granted only through owner-managed adminAccess/{uid}.
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
@@ -14,13 +11,31 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/adminAccess/$(request.auth.uid)).data.status == 'approved';
     }
 
+    // Both order documents must be present in the same atomic write, and their
+    // public-safe summary fields must agree with the private order.
+    function hasMatchingTracking(orderId) {
+      let t = getAfter(/databases/$(database)/documents/orderTracking/$(orderId));
+      return t.data.trackingCode == orderId
+        && t.data.status == request.resource.data.status
+        && t.data.total == request.resource.data.total
+        && t.data.createdAt == request.resource.data.createdAt;
+    }
+
+    function hasMatchingPrivateOrder(trackingCode) {
+      let o = getAfter(/databases/$(database)/documents/orders/$(trackingCode));
+      return o.data.trackingCode == trackingCode
+        && o.data.status == request.resource.data.status
+        && o.data.total == request.resource.data.total
+        && o.data.createdAt == request.resource.data.createdAt;
+    }
+
     match /adminAccess/{uid} {
       allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create, update, delete: if false;
     }
 
-    // A signed-in customer's saved name, phone and delivery address.
+    // NEW: a signed-in customer's saved name, phone and delivery address.
     // Only that customer can read, change or delete it.
     match /customers/{uid} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
@@ -31,19 +46,33 @@ service cloud.firestore {
         && request.resource.data.address is string && request.resource.data.address.size() <= 500;
     }
 
-    // Anyone can browse products; only admins can change them
     match /products/{productId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
+    // Anonymous log of searches that found nothing, so the admin can teach the search.
+    // The public may only add or bump a counter, never read, edit text or delete.
+    match /searchMisses/{missId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['q','count','last'])
+        && request.resource.data.q is string
+        && request.resource.data.q.size() >= 2 && request.resource.data.q.size() <= 60
+        && request.resource.data.count == 1
+        && request.resource.data.last == request.time
+        && missId.size() <= 64;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count','last'])
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.last == request.time;
+    }
+
     match /orders/{orderId} {
-      // Public checkout, guest or signed in. The document ID is the tracking code, and the
-      // server-controlled fields must start in their initial state.
-      allow create: if request.resource.data.keys().hasOnly(
-            ['name','phone','address','items','total','status','createdAt','trackingCode','uid','email'])
-        && request.resource.data.keys().hasAll(
-            ['name','phone','address','items','total','status','createdAt','trackingCode'])
+      // Full customer and delivery details are private to the owner and admins.
+      allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid);
+      allow list: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid);
+
+      allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email'])
+        && request.resource.data.keys().hasAll(['name','phone','address','items','total','status','createdAt','trackingCode'])
         && orderId.matches('AT-[A-Z0-9]{8,10}')
         && request.resource.data.trackingCode == orderId
         && request.resource.data.status == 'new'
@@ -55,19 +84,38 @@ service cloud.firestore {
         && request.resource.data.total >= 0
         && request.resource.data.total < 1000000000
         && request.resource.data.name is string
-        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
         && request.resource.data.phone is string
-        && request.resource.data.phone.size() >= 6 && request.resource.data.phone.size() <= 30
-        && request.resource.data.address is string && request.resource.data.address.size() <= 500
-        && (!('uid' in request.resource.data)
-            || (request.auth != null && request.resource.data.uid == request.auth.uid));
+        && request.resource.data.phone.size() >= 6
+        && request.resource.data.phone.size() <= 30
+        && request.resource.data.address is string
+        && request.resource.data.address.size() <= 500
+        && (!('uid' in request.resource.data) || (request.auth != null && request.resource.data.uid == request.auth.uid))
+        && (!('email' in request.resource.data) || (request.auth != null && request.resource.data.email == request.auth.token.email))
+        && hasMatchingTracking(orderId);
 
-      // Tracking page: one order can be fetched by its code, but the list cannot be enumerated.
+      allow update, delete: if isAdmin();
+    }
+
+    match /orderTracking/{trackingCode} {
+      // Public may retrieve one tracking record by code, but cannot list records.
       allow get: if true;
+      allow list: if false;
 
-      // Admins list everything; a signed-in customer lists only their own orders
-      allow list: if isAdmin()
-        || (request.auth != null && resource.data.get('uid', null) == request.auth.uid);
+      allow create: if request.resource.data.keys().hasOnly(['trackingCode','status','total','createdAt','items'])
+        && request.resource.data.keys().hasAll(['trackingCode','status','total','createdAt','items'])
+        && trackingCode.matches('AT-[A-Z0-9]{8,10}')
+        && request.resource.data.trackingCode == trackingCode
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.total < 1000000000
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 30
+        && hasMatchingPrivateOrder(trackingCode);
 
       allow update, delete: if isAdmin();
     }
