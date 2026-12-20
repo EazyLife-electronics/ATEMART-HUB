@@ -27,15 +27,17 @@ async function recordPayment(id,payment){
  if(!Object.prototype.hasOwnProperty.call(METHODS,method))throw new Error("Choose a valid payment method.");
  const user=auth.currentUser;if(!user)throw new Error("Admin session expired. Sign in again.");
  const orderRef=doc(db,"orders",id),paymentRef=doc(collection(db,"orders",id,"payments"));
+ // Firestore transactions support document reads, not query reads. Load legacy
+ // payment entries first; the order document remains the transaction lock.
+ const legacyPayments=await paymentsFor(id);
  await runTransaction(db,async tx=>{
   const orderSnap=await tx.get(orderRef);if(!orderSnap.exists())throw new Error("Order no longer exists.");
   const order=orderSnap.data();if(CLOSED.has(String(order.status||"").toLowerCase()))throw new Error("Payment collection is closed for this order.");
-  const q=query(collection(db,"orders",id,"payments"),orderBy("createdAt","asc"));
-  const paymentSnap=await tx.get(q);
-  const existing=paymentSnap.docs.map(d=>d.data());
-  const due=summary(order,existing).balance;
-  if(amount>due)throw new Error("Payment exceeds the outstanding balance of "+money(due)+".");
-  const prior=summary(order,existing), paidTotal=prior.paid+amount, netPaid=prior.net+amount, balance=Math.max(0,prior.total-netPaid);
+  const prior=summary(order,legacyPayments);
+  const paidBefore=order.paymentTotal==null?prior.paid:Math.max(0,Number(order.paymentTotal)||0);
+  const balanceBefore=order.paymentBalance==null?Math.max(0,prior.total-Math.max(0,paidBefore-prior.refunded)):Math.max(0,Number(order.paymentBalance)||0);
+  if(amount>balanceBefore)throw new Error("Payment exceeds the outstanding balance of "+money(balanceBefore)+".");
+  const paidTotal=paidBefore+amount, netPaid=Math.max(0,paidTotal-prior.refunded), balance=Math.max(0,prior.total-netPaid);
   tx.set(paymentRef,{amount,method,reference:String(payment.reference||"").trim(),note:String(payment.note||"").trim(),receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:user.uid,recordedByEmail:user.email||""});
   tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",paymentUpdatedAt:serverTimestamp()});
  });
