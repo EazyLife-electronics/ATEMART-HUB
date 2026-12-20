@@ -57,15 +57,17 @@ async function enhance(card){
   const closed=CLOSED.has(String(order.status||"").toLowerCase());
   const panel=document.createElement("div");panel.className="atemart-payment-panel";panel.style.cssText="border-top:1px solid var(--line);padding-top:10px;margin-top:10px";
   const terms=order.paymentTerms||"pay_on_delivery";
+  const bankInfo=order.paymentMethod==="bank_transfer"&&order.paymentAccountSnapshot?`<div class="card" style="margin:8px 0"><strong>Customer selected bank transfer</strong><div class="mut">${esc(order.paymentAccountSnapshot.bankName)} · ${esc(order.paymentAccountSnapshot.accountName)} · ${esc(order.paymentAccountSnapshot.accountNumber)}</div><div class="mut">Order reference: ${esc(order.trackingCode||id)}. Verify actual bank credit before recording payment.</div></div>`:"";
   const history=payments.length?payments.map(p=>'<div class="mq"><span>'+esc(METHODS[p.method]||p.method||"Payment")+(p.reference?" · "+esc(p.reference):"")+'</span><strong>'+money(p.amount)+'</strong></div>').join(""):'<p class="mut">No payments recorded yet.</p>';
   if(closed){
    panel.innerHTML='<div class="item"><strong>Payment history</strong><span class="bdg">CLOSED</span></div><p class="mut">Order cancelled · Received before cancellation: '+money(sum.paid)+'</p>'+history;
   }else{
-   panel.innerHTML='<div class="item"><div><strong>Payment</strong><div class="mut">'+esc(TERMS[terms]||terms)+' · '+esc(sum.status.toUpperCase())+'</div></div><div style="text-align:right"><div class="mut">Balance due</div><strong style="color:'+(sum.balance>0?'#b91c1c':'#087a32')+'">'+money(sum.balance)+'</strong></div></div>'+
+   panel.innerHTML=bankInfo+'<div class="item"><div><strong>Payment</strong><div class="mut">'+esc(TERMS[terms]||terms)+' · '+esc(sum.status.toUpperCase())+'</div></div><div style="text-align:right"><div class="mut">Balance due</div><strong style="color:'+(sum.balance>0?'#b91c1c':'#087a32')+'">'+money(sum.balance)+'</strong></div></div>'+
     '<div style="margin:8px 0">'+history+'</div>'+
     '<div class="two"><div><label>Payment terms</label><select data-payment-terms><option value="pay_on_delivery">Pay on delivery</option><option value="prepaid">Prepaid</option><option value="credit">Credit</option><option value="installment">Installment</option></select></div><div style="display:flex;align-items:end"><button type="button" class="sec" data-payment-toggle '+(sum.balance<=0?'disabled':'')+'>Record payment</button></div></div>'+
     '<div data-payment-form hidden class="card" style="margin-top:8px"><label>Amount received (₦)</label><input data-pay-amount type="number" min="0.01" max="'+sum.balance+'" step="0.01" placeholder="Amount"><label>Method</label><select data-pay-method><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="pos">POS</option><option value="card">Card</option><option value="other">Other</option></select><label>Reference (optional)</label><input data-pay-reference maxlength="120" placeholder="Transfer / POS reference"><label>Note (optional)</label><input data-pay-note maxlength="250" placeholder="Payment note"><button type="button" data-pay-save>Save payment</button></div>';
    panel.querySelector("[data-payment-terms]").value=terms;
+   const payMethodSelect=panel.querySelector("[data-pay-method]"); if(payMethodSelect) payMethodSelect.value=order.paymentMethod==="bank_transfer"?"bank_transfer":"cash";
    panel.querySelector("[data-payment-terms]").onchange=async e=>{
     const before=order.paymentTerms||"pay_on_delivery";e.target.disabled=true;
     try{await updateDoc(doc(db,"orders",id),{paymentTerms:e.target.value,paymentTermsUpdatedAt:serverTimestamp()});order.paymentTerms=e.target.value;}
