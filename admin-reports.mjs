@@ -14,7 +14,8 @@ function render(){
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
   panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button><button type="button" class="sec" id="reportPdf">Preview / save PDF</button></div></form></div><div id="reportOutput"></div>';
   $("reportForm").onsubmit=e=>{e.preventDefault();draw();};
-  $("reportCsv").onclick=exportCsv;\n   $("reportPdf").onclick=exportPdf;
+  $("reportCsv").onclick=exportCsv;
+   $("reportPdf").onclick=exportPdf;
  }
  draw();
 }
