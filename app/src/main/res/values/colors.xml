@@ -3,4 +3,5 @@
     <color name="atemart_green">#064B29</color>
     <color name="atemart_orange">#FF7900</color>
     <color name="atemart_background">#FBFAF6</color>
+    <color name="atemart_icon_background">#FFFFFF</color>
 </resources>
