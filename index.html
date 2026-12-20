@@ -260,7 +260,7 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <div class="hint" id="gh"></div>
 <div class="hint" id="cartSale" hidden><label for="cartClient">Selling as staff · Select an approved customer (optional for walk-in sales)</label><select id="cartClient" style="width:100%;margin-top:5px"><option value="">Walk-in / enter customer details</option></select></div>
 <div class="hint"><label for="cartPayMethod">Payment method</label><select id="cartPayMethod"><option value="bank_transfer">Bank transfer (recommended)</option><option value="arrange">Arrange another payment method with ÀtẹMart</option></select></div>
-<div class="hint" id="cartBankChoice"><label for="cartPayAccount">Transfer to</label><select id="cartPayAccount" style="width:100%;margin-top:5px"><option value="">Loading bank accounts…</option></select></div>
+<div class="hint" id="cartBankChoice"><label for="cartPayAccount">Transfer to</label><select id="cartPayAccount" style="width:100%;margin-top:5px"><option value="">Loading bank accounts…</option></select><div id="cartPayPreview" class="card" style="margin-top:8px"></div></div>
 <input id="nm" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="ph" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
 <textarea id="ad" rows="2" placeholder="Delivery address in Ibadan" aria-label="Delivery address"></textarea>
@@ -289,7 +289,7 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <div class="hint" style="margin-top:6px">This is a separate order. Your cart is not changed. Delivery fee is confirmed on WhatsApp.</div>
 <div class="hint" id="qoSale" hidden><label for="qoClient">Selling as staff · Select an approved customer (optional for walk-in sales)</label><select id="qoClient" style="width:100%;margin-top:5px"><option value="">Walk-in / enter customer details</option></select></div>
 <div class="hint"><label for="qoPayMethod">Payment method</label><select id="qoPayMethod"><option value="bank_transfer">Bank transfer (recommended)</option><option value="arrange">Arrange another payment method with ÀtẹMart</option></select></div>
-<div class="hint" id="qoBankChoice"><label for="qoPayAccount">Transfer to</label><select id="qoPayAccount" style="width:100%;margin-top:5px"><option value="">Loading bank accounts…</option></select></div>
+<div class="hint" id="qoBankChoice"><label for="qoPayAccount">Transfer to</label><select id="qoPayAccount" style="width:100%;margin-top:5px"><option value="">Loading bank accounts…</option></select><div id="qoPayPreview" class="card" style="margin-top:8px"></div></div>
 <div class="df" style="padding:12px 0 0;border:0">
 <input id="qn" placeholder="Your name" aria-label="Your name" autocomplete="name">
 <input id="qp" placeholder="Phone number" aria-label="Phone number" inputmode="tel" autocomplete="tel">
@@ -826,7 +826,17 @@ async function loadPaymentAccounts() {
     select.innerHTML = paymentAccounts.length ? paymentAccounts.map(a => `<option value="${esc(a.id)}">${esc(a.label || a.bankName)} · ${esc(a.accountName)}</option>`).join("") : '<option value="">Bank transfer details are not available yet</option>';
     $(prefix + "BankChoice").hidden = $(prefix + "PayMethod").value !== "bank_transfer";
     $(prefix + "PayMethod").querySelector('option[value="bank_transfer"]').disabled = !paymentAccounts.length;
+    renderPaymentPreview(prefix);
+    $(prefix + "PayAccount").addEventListener("change", () => renderPaymentPreview(prefix));
   });
+}
+function renderPaymentPreview(prefix) {
+  const box = $(prefix + "PayPreview"); if (!box) return;
+  const account = paymentAccounts.find(a => a.id === $(prefix + "PayAccount").value) || paymentAccounts[0];
+  if ($(prefix + "PayMethod").value !== "bank_transfer" || !account) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = `<strong>Official ÀtẹMart transfer account</strong><div style="margin-top:6px"><b>${esc(account.label || account.bankName)}</b><br>Bank: ${esc(account.bankName)}<br>Account name: ${esc(account.accountName)}<br><strong style="font-size:20px;letter-spacing:.04em">${esc(account.accountNumber)}</strong> <button type="button" class="sec" data-copy-bank="${esc(prefix)}" style="padding:4px 8px">Copy</button></div><div class="hint">Use your order number as the transfer narration. Payment is confirmed after we verify the credit.</div>`;
+  box.querySelector("[data-copy-bank]").onclick = async e => { try { await navigator.clipboard.writeText(account.accountNumber); e.target.textContent = "Copied ✓"; } catch (_) { e.target.textContent = "Select number to copy"; } };
 }
 function readPaymentChoice(prefix) {
   const method = $(prefix + "PayMethod").value;
@@ -835,7 +845,7 @@ function readPaymentChoice(prefix) {
   if (!account) { const msg = prefix === "cart" ? $("msg") : $("qoMsg"); msg.textContent = "Bank transfer details are unavailable. Choose another payment method or contact us."; return { method: "arrange" }; }
   return { method: "bank_transfer", account };
 }
-["cart", "qo"].forEach(prefix => $(prefix + "PayMethod").addEventListener("change", () => { $(prefix + "BankChoice").hidden = $(prefix + "PayMethod").value !== "bank_transfer"; }));
+["cart", "qo"].forEach(prefix => $(prefix + "PayMethod").addEventListener("change", () => { $(prefix + "BankChoice").hidden = $(prefix + "PayMethod").value !== "bank_transfer"; renderPaymentPreview(prefix); }));
 loadPaymentAccounts();
 
 /* ---------- Placing orders (cart and Order now share this) ---------- */
