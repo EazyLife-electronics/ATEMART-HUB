@@ -106,6 +106,14 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 .sm{display:inline-block;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 12px;font-weight:600;text-decoration:none;font-size:14px}
 @media (prefers-reduced-motion:reduce){#drawer{transition:none}}
 .gal .main{height:320px;position:relative;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.gal .main:active{cursor:grabbing}.gal .main img{width:100%;height:100%;object-fit:contain;transform:translate(0px,0px) scale(1);transform-origin:center;will-change:transform;pointer-events:none;user-select:none;-webkit-user-drag:none}.gal .zoom-tools{position:absolute;right:8px;bottom:8px;display:flex;gap:5px;padding:5px;border-radius:10px;background:rgba(15,25,17,.78);z-index:1}.gal .zoom-tools button{width:34px;height:34px;border:1px solid rgba(255,255,255,.3);border-radius:7px;background:#fff;color:#17351d;font-size:19px;font-weight:700;line-height:1}.gal .zoom-hint{position:absolute;left:9px;bottom:14px;padding:4px 8px;border-radius:6px;background:rgba(15,25,17,.68);color:#fff;font-size:11px;pointer-events:none}@media(max-width:640px){.gal .main{height:min(62vw,340px);min-height:230px}}
+.gal .main{height:320px;position:relative;overflow:hidden;isolation:isolate;background:var(--tint);touch-action:pan-y;cursor:zoom-in;user-select:none;-webkit-user-select:none}
+.gal .main .image-backdrop{position:absolute;inset:-18px;background-position:center;background-size:cover;filter:blur(18px);transform:scale(1.12);opacity:.72;z-index:-1}
+.gal .main img{position:relative;z-index:0;width:100%;height:100%;object-fit:contain;transform:scale(1);transform-origin:center;transition:transform .22s ease-out;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.gal .main.is-inspecting{cursor:grabbing;touch-action:none}
+.gal .main.is-inspecting img{transition:none;will-change:transform}
+.gal .main .zoom-hint,.gal .main .zoom-tools{display:none!important}
+@media(max-width:640px){.gal .main{height:min(62vw,340px);min-height:230px}}
+@media(prefers-reduced-motion:reduce){.gal .main img{transition:none}}
 </style>
 </head>
 <body>
@@ -241,7 +249,7 @@ function renderPdp() {
   const rel = P.filter(x => x.id !== p.id && x.category === p.category).slice(0, 4);
   const wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hello ÀTẸMART HUB, I’m interested in " + p.name + ": " + location.href);
   $("pdpC").textContent = p.category || "";
-  $("pdpB").innerHTML = `<div class="gal"><div class="main" id="pdpMain" aria-label="Product image. Pinch or use plus and minus to zoom; drag to inspect details." tabindex="0">${im[0] ? `<img src="${esc(im[0])}" alt="${esc(p.name)}" draggable="false">` : esc(p.emoji || "🛒")}<div class="zoom-hint">Pinch to zoom · Drag to move</div><div class="zoom-tools" aria-label="Image zoom controls"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="reset" aria-label="Reset image zoom">↺</button><button type="button" data-z="in" aria-label="Zoom in">+</button></div></div>${thumbs}</div>
+  $("pdpB").innerHTML = `<div class="gal"><div class="main" id="pdpMain" aria-label="Touch and move to inspect product details">${im[0] ? `<div class="image-backdrop" aria-hidden="true"></div><img src="${esc(im[0])}" alt="${esc(p.name)}" draggable="false">` : esc(p.emoji || "🛒")}</div>${thumbs}</div>
 <div><h2 id="pdpT">${esc(p.name)}</h2>
 ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
 <table class="pt"><thead><tr><th>Quantity</th><th>Price per ${esc(p.unit)}</th><th>Saving</th></tr></thead><tbody>${rows}</tbody></table>
@@ -253,7 +261,19 @@ ${rel.length ? `<div class="mut" style="margin-top:16px">More in ${esc(p.categor
   updatePdp();
   setupProductImageViewer();
 }
-function setupProductImageViewer(){const box=$("pdpMain"),img=box?.querySelector("img");if(!box||!img)return;let scale=1,x=0,y=0,pointers=new Map(),pinchStart=0,pinchScale=1;const clamp=()=>{const w=box.clientWidth,h=box.clientHeight,iw=img.naturalWidth||w,ih=img.naturalHeight||h,fit=Math.min(w/iw,h/ih),mx=Math.max(0,(iw*fit*scale-w)/2),my=Math.max(0,(ih*fit*scale-h)/2);x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y));};const paint=()=>{clamp();img.style.transform=`translate(${x}px,${y}px) scale(${scale})`;};const reset=()=>{scale=1;x=0;y=0;paint();};const zoom=k=>{scale=Math.max(1,Math.min(5,scale*k));if(scale===1){x=0;y=0;}paint();};box.querySelectorAll('[data-z]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const a=b.dataset.z;if(a==='in')zoom(1.35);else if(a==='out')zoom(1/1.35);else reset();}));box.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.12:1/1.12);},{passive:false});box.addEventListener('dblclick',e=>{e.preventDefault();scale>1?reset():zoom(2);});box.addEventListener('pointerdown',e=>{if(e.target.closest('.zoom-tools'))return;e.preventDefault();box.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const a=[...pointers.values()];pinchStart=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);pinchScale=scale;}});box.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;const prev=pointers.get(e.pointerId),dx=e.clientX-prev.x,dy=e.clientY-prev.y;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>=2){const a=[...pointers.values()],dist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinchStart)scale=Math.max(1,Math.min(5,pinchScale*dist/pinchStart));}else if(scale>1){x+=dx;y+=dy;}paint();});const end=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinchStart=0;};box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);box.addEventListener('lostpointercapture',end);box.addEventListener('keydown',e=>{if(e.key==='+'||e.key==='=')zoom(1.35);if(e.key==='-')zoom(1/1.35);if(e.key==='0'||e.key==='Escape')reset();});img.addEventListener('load',reset,{once:true});}
+function setupProductImageViewer(){
+ const box=$("pdpMain"),img=box?.querySelector("img"),back=box?.querySelector(".image-backdrop");if(!box||!img)return;
+ let active=false,startX=0,startY=0,offsetX=0,offsetY=0,scale=2.15,pointerId=null;
+ const paint=()=>{img.style.transform=`translate(${offsetX}px,${offsetY}px) scale(${scale})`;};
+ const backdrop=()=>{if(back)back.style.backgroundImage=`url("${img.currentSrc||img.src}")`;};
+ const reset=()=>{active=false;pointerId=null;offsetX=0;offsetY=0;box.classList.remove('is-inspecting');img.style.transform='translate(0px,0px) scale(1)';};
+ const down=e=>{if(e.pointerType==='mouse'&&e.button!==0)return;active=true;pointerId=e.pointerId;startX=e.clientX;startY=e.clientY;offsetX=0;offsetY=0;box.classList.add('is-inspecting');try{box.setPointerCapture(e.pointerId);}catch(_){}paint();};
+ const move=e=>{if(!active||e.pointerId!==pointerId)return;const dx=e.clientX-startX,dy=e.clientY-startY;const maxX=Math.max(0,(img.clientWidth*(scale-1))/2),maxY=Math.max(0,(img.clientHeight*(scale-1))/2);offsetX=Math.max(-maxX,Math.min(maxX,dx));offsetY=Math.max(-maxY,Math.min(maxY,dy));paint();};
+ const up=e=>{if(pointerId!==null&&e.pointerId!==pointerId)return;reset();};
+ box.addEventListener('pointerdown',down);box.addEventListener('pointermove',move);box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);box.addEventListener('lostpointercapture',()=>{if(active)reset();});
+ img.addEventListener('load',backdrop);backdrop();
+ box.addEventListener('contextmenu',e=>e.preventDefault());
+}
 function updatePdp() {
   const p = find(pdpId), q = pdpQty(), u = unit(p, q);
   $("pdpQuote").textContent = `${q} ${p.unit}${q === 1 ? "" : "s"} × ${nf(u)} = ${nf(u * q)}`;
@@ -286,7 +306,7 @@ document.addEventListener("click", e => {
   if (d.o) openPdp(d.o);
   if (d.pc) $("pdpDlg").close();
   if (d.ti && p) {
-    $("pdpMain").innerHTML = `<img src="${esc(imgs(p)[+d.ti])}" alt="${esc(p.name)}" draggable="false"><div class="zoom-hint">Pinch to zoom · Drag to move</div><div class="zoom-tools" aria-label="Image zoom controls"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="reset" aria-label="Reset image zoom">↺</button><button type="button" data-z="in" aria-label="Zoom in">+</button></div>`;
+    $("pdpMain").innerHTML = `<div class="image-backdrop" aria-hidden="true"></div><img src="${esc(imgs(p)[+d.ti])}" alt="${esc(p.name)}" draggable="false">`;
     setupProductImageViewer();
     $("pdpB").querySelectorAll(".thumbs button").forEach(t => t.setAttribute("aria-current", t === b));
   }
