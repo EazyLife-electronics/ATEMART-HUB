@@ -64,10 +64,6 @@ async function save() {
     if (isDefault) defaultId = id;
     accounts.push({ id, label: label || bankName, bankName, accountName, accountNumber, active, isDefault });
   }
-  if (accounts.length && !accounts.some(a => a.active)) {
-    error.textContent = "At least one bank account must be active before customers can select bank transfer.";
-    return;
-  }
   if (accounts.length && !accounts.some(a => a.id === defaultId && a.active)) {
     defaultId = accounts.find(a => a.active).id;
     accounts.forEach(a => a.isDefault = a.id === defaultId);
