@@ -92,8 +92,8 @@ service cloud.firestore {
 
     match /orders/{orderId} {
       // Full customer and delivery details are private to the owner and admins.
-      allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid);
-      allow list: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid);
+      allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (isStaffRole('delivery') && resource.data.get('deliveryUid', null) == request.auth.uid);
+      allow list: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid) || (isStaffRole('delivery') && resource.data.get('deliveryUid', null) == request.auth.uid);
 
       allow create: if request.resource.data.keys().hasOnly(['name','phone','address','items','total','status','createdAt','trackingCode','uid','email','createdByUid','salesmanId','salesmanName','clientId','clientShopName'])
         && request.resource.data.keys().hasAll(['name','phone','address','items','total','status','createdAt','trackingCode'])
@@ -134,7 +134,25 @@ service cloud.firestore {
           && request.resource.data.address == get(/databases/$(database)/documents/clients/$(request.resource.data.clientId)).data.address))
         && hasMatchingTracking(orderId);
 
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isStaffRole('delivery')
+          && resource.data.get('deliveryUid', null) == request.auth.uid
+          && resource.data.status == 'dispatched'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','deliveryStatus','deliveryNote','deliveredAt','deliveryUpdatedAt'])
+          && (
+            (request.resource.data.status == 'delivered'
+              && request.resource.data.deliveryStatus == 'delivered'
+              && request.resource.data.deliveredAt == request.time
+              && request.resource.data.deliveryUpdatedAt == request.time)
+            ||
+            (request.resource.data.status == 'dispatched'
+              && request.resource.data.deliveryStatus == 'failed'
+              && request.resource.data.deliveryNote is string
+              && request.resource.data.deliveryNote.size() > 0
+              && request.resource.data.deliveryNote.size() <= 500
+              && request.resource.data.deliveryUpdatedAt == request.time)
+          ));
+      allow delete: if isAdmin();
       match /payments/{paymentId} {
         allow read, write: if isAdmin();
       }
@@ -159,7 +177,14 @@ service cloud.firestore {
         && request.resource.data.items.size() <= 30
         && hasMatchingPrivateOrder(trackingCode);
 
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isStaffRole('delivery')
+          && getAfter(/databases/$(database)/documents/orders/$(trackingCode)).data.deliveryUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/orders/$(trackingCode)).data.status == 'delivered'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'delivered'
+          && hasMatchingPrivateOrder(trackingCode));
+      allow delete: if isAdmin();
     }
     // A person asks to join as staff; only an admin can approve, change the role, or suspend.
     match /staff/{uid} {
