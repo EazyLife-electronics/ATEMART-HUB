@@ -303,6 +303,8 @@ Delivery across Ibadan. Delivery fee and payment are confirmed with you on Whats
 <p class="mut" id="doneNote"></p>
 <p class="mut">Send the order to us on WhatsApp so we can confirm stock, delivery fee and payment.</p>
 <button class="cta alt" id="doneCopy" style="width:100%;margin-bottom:8px">Copy tracking code</button>
+<a class="cta alt" id="doneCustWa" target="_blank" rel="noopener" style="display:block;margin-bottom:8px" hidden>Send to customer on WhatsApp</a>
+<a class="cta alt" id="doneCustSms" style="display:block;margin-bottom:8px" hidden>Send to customer by SMS</a>
 <a class="cta" id="doneWa" target="_blank" rel="noopener" style="display:block">Send on WhatsApp</a>
 </dialog>
 
@@ -311,6 +313,7 @@ import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification 
 import { collection, getDocs, getDoc, setDoc, deleteDoc, doc, serverTimestamp, orderBy, query, where, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold, buildProductIndex, searchProducts, suggestProducts } from "./search.js?v=20261220s";
 import { WHATSAPP } from "./firebase-config.js";
+import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221b";
 
 let P = [], cart = {}, cat = "All", term = "", user = null;
 let isAdmin = false, isSalesman = false, staffSale = false, sellerName = "", staffClients = [], selectedClient = null;
@@ -384,7 +387,7 @@ function paintSellBanner() {
 }
 function renderSellerClients() {
   ["cartSale", "qoSale"].forEach(id => { $(id).hidden = !staffSale; });
-  const options = '<option value="">Walk-in / enter customer details</option>' + staffClients.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + " · " + esc(c.shopName) + " · " + esc(displayClientPhone(c.phone)) + "</option>").join("");
+  const options = '<option value="">Walk-in / enter customer details</option>' + staffClients.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + " · " + esc(c.shopName) + " · " + esc(displayClientPhone(c.phone)) + (c.status === "pending" ? " · not yet verified" : "") + "</option>").join("");
   ["cartClient", "qoClient"].forEach(id => { const el = $(id); if (el) el.innerHTML = options; });
   const want = new URLSearchParams(location.search).get("sell");      // staff.html links here with ?sell=<customer phone id>
   if (staffSale && want && want !== "1" && !selectedClient) { const c = staffClients.find(k => k.id === want); if (c) chooseSellerClient(c.id); }
@@ -835,12 +838,16 @@ async function placeOrder(lines, c, ui, note) {
     batch.set(doc(db, "orders", code), order);
     batch.set(doc(db, "orderTracking", code), { trackingCode: code, status: "new", total, createdAt: serverTimestamp(), items: items.map(i => ({ name: i.name, qty: i.qty })) });
     await batch.commit();
-  } catch (err) { ui.msg.textContent = "Order could not be saved. Check your connection and try again."; ui.btn.disabled = false; return false; }
+  } catch (err) { ui.msg.textContent = err && err.code === "permission-denied" && sellerClient ? "This customer can no longer be ordered for (blocked or removed). Reload the page and choose another customer." : "Order could not be saved. Check your connection and try again."; ui.btn.disabled = false; return false; }
   ui.msg.textContent = ""; ui.btn.disabled = false;
   if (!staffSale) remember(c); addCode(code, total); $("doneCopy").textContent = "Copy tracking code";
   const text = `Hello ÀTẸMART HUB, I’d like to order (code ${code}):\n` + items.map(i => i.breakdown ? `• ${i.name}: ${i.breakdown} = ${nf(i.lineTotal)}` : `• ${i.qty} × ${i.name} @ ${nf(i.price)}`).join("\n") + `\n\nTotal: ${nf(total)}\nName: ${c.name}\nPhone: ${c.phone}\nAddress: ${c.address}`;
   $("doneCode").textContent = code; $("doneNote").textContent = note;
   $("doneWa").href = waLink(text); $("doneWa").hidden = /X/.test(WHATSAPP);
+  // A salesman or admin who sold on a customer's behalf can send the order straight to that customer.
+  const toCustomer = sellerClient ? { name: sellerClient.name, trackingCode: code, items, total } : null;
+  ["doneCustWa", "doneCustSms"].forEach(id => { $(id).hidden = !toCustomer; });
+  if (toCustomer) { $("doneCustWa").href = whatsappUrl(sellerClient.phone, whatsappText(toCustomer)); $("doneCustSms").href = smsUrl(sellerClient.phone, smsText(toCustomer)); }
   $("doneDlg").showModal();
   return true;
 }
@@ -897,7 +904,7 @@ async function checkAdmin(u) {
       if (staffSale) {
         sellerName = (isSalesman && st.name) || who(u);
         const snap = isAdmin ? await getDocs(collection(db, "clients")) : await getDocs(query(collection(db, "clients"), where("salesmanId", "==", u.uid)));
-        staffClients = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.status === "verified").sort((x, y) => String(x.name).localeCompare(String(y.name)));
+        staffClients = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.status !== "blocked").sort((x, y) => String(x.name).localeCompare(String(y.name)));
       }
     }
   } catch (_) { isAdmin = false; isSalesman = false; staffSale = false; staffClients = []; }
@@ -1005,6 +1012,7 @@ document.addEventListener("keydown", e => {
 paintUser();
 fillContact();
 renderCodes();
+{ const t = new URLSearchParams(location.search).get("track"); if (t) { $("tc").value = t.toUpperCase(); track(); setTimeout(() => $("track").scrollIntoView(), 400); } }
 load();
 </script>
 </body>

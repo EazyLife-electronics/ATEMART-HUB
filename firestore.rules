@@ -29,12 +29,13 @@ service cloud.firestore {
       return v is string && v.size() > 0 && v.size() <= n;
     }
 
-    // A staff checkout may only attach an existing, verified customer.
-    // Salesmen can use customers assigned to them; admins can use any verified customer.
+    // A staff checkout may only attach an existing customer who is not blocked (pending or verified).
+    // A deleted customer no longer exists, so they cannot be sold to either.
+    // Salesmen can use customers assigned to them; admins can use any such customer.
     function canSellToClient(clientId) {
       let p = /databases/$(database)/documents/clients/$(clientId);
       return exists(p)
-        && get(p).data.status == 'verified'
+        && get(p).data.status in ['pending', 'verified']
         && (isAdmin() || (isStaffRole('salesman') && get(p).data.salesmanId == request.auth.uid));
     }
 

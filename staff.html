@@ -78,7 +78,7 @@ a.cta{display:block;text-align:center;background:var(--g);color:var(--on);border
 </nav>
 
 <div id="pOrders">
-<div class="card" style="margin-top:12px"><a class="cta" href="./?sell=1">+ Take an order</a><p class="mut" style="margin:8px 0 0">Opens the shop in selling mode. Choose a customer from the cart. Only verified customers can be ordered for.</p></div>
+<div class="card" style="margin-top:12px"><a class="cta" href="./?sell=1">+ Take an order</a><p class="mut" style="margin:8px 0 0">Opens the shop in selling mode. Choose a customer from the cart. Blocked customers cannot be ordered for.</p></div>
 <label for="oq">Search my orders</label>
 <input id="oq" type="search" placeholder="Customer, shop, phone or tracking code" autocomplete="off">
 <div id="ocount" class="mut" aria-live="polite"></div>
@@ -128,6 +128,7 @@ window.addEventListener("unhandledrejection", function(e){ var b=document.getEle
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
 import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold } from "./search.js?v=20261220s";
+import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221b";
 import { confirmDialog, alertDialog, formDialog } from "./ui.js?v=20261221a";
 
 const $ = id => document.getElementById(id);
@@ -324,7 +325,7 @@ function render() {
       return `<div class="card"><div class="item"><strong>${esc(c.name)} · ${esc(c.shopName)}</strong><span class="bdg ${cls}">${esc(lab)}</span></div>
 <div class="mut">${esc(phoneShow(c.phone))} · ${esc(c.address)}</div>
 <div class="mut">Added ${esc(sdate(c.createdAt))}</div>
-<div class="acts">${c.status === "verified" ? `<a class="lnk" style="background:var(--g);color:var(--on)" href="./?sell=${esc(c.id)}">Order for this customer</a>` : ""}<a class="lnk" href="tel:+${esc(c.phone)}">Call</a>${c.status === "blocked" ? '<span class="mut">Blocked. Contact the admin.</span>' : `<button class="sec" data-e="${esc(c.id)}">Edit</button>`}</div>${c.status === "pending" ? '<p class="mut" style="margin:6px 0 0">You can order for this customer once the admin verifies them.</p>' : ""}</div>`;
+<div class="acts">${c.status !== "blocked" ? `<a class="lnk" style="background:var(--g);color:var(--on)" href="./?sell=${esc(c.id)}">Order for this customer</a>` : ""}<a class="lnk" href="tel:+${esc(c.phone)}">Call</a>${c.status === "blocked" ? '<span class="mut">Blocked. Contact the admin.</span>' : `<button class="sec" data-e="${esc(c.id)}">Edit</button>`}</div></div>`;
     }).join("");
 }
 $("cq").addEventListener("input", render);
@@ -404,17 +405,16 @@ function renderMyOrders() {
   const q = fold($("oq").value);
   const list = q ? salesOrders.filter(o => fold([o.name, o.clientShopName, o.trackingCode, o.phone].join(" ")).includes(q)) : salesOrders;
   $("ocount").textContent = salesOrders.length ? `${Math.min(list.length, ordersShown)} of ${list.length} order(s)` : "";
-  const site = location.origin + location.pathname.replace(/staff\.html$/, "");
   $("myOrders").innerHTML = !salesOrders.length ? '<div class="card"><p class="mut">No orders yet. Tap “Take an order” to make your first sale.</p></div>'
     : !list.length ? '<p class="mut">No order matches that search.</p>'
     : list.slice(0, ordersShown).map(o => {
-      const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/\D/g, ""), intl = tel.startsWith("0") ? "234" + tel.slice(1) : tel;
+      const code = o.trackingCode || o.id, tel = String(o.phone || "").replace(/\D/g, "");
       const pm = ["cancelled", "returned"].includes(o.status) ? null : (PAYB[o.paymentStatus || "unpaid"] || ["", "Unpaid"]);
-      const msg = `Hello ${o.name || ""}, your order ${code} with ÀTẸMART HUB has been placed.\n` + (o.items || []).map(i => `• ${Number(i.qty || 0)} × ${i.name}`).join("\n") + `\nTotal: ${money(o.total)}\nTrack it any time: ${site}#track`;
+      const full = { ...o, trackingCode: code };
       return `<div class="card"><div class="item"><strong>${esc(o.name || "Customer")}${o.clientShopName ? " · " + esc(o.clientShopName) : ""}</strong><strong>${money(o.total)}</strong></div>
 <div class="acts" style="margin-top:4px"><span class="bdg ${SCLS[o.status] || ""}">${esc(SLABEL[o.status] || o.status)}</span>${pm ? `<span class="bdg ${pm[0]}">${pm[1]}</span>` : ""}<span class="mut">${esc(code)} · ${esc(sdate(o.createdAt))}</span></div>
 <div style="margin:8px 0">${(o.items || []).map(i => `${Number(i.qty || 0)} × ${esc(i.name || "Product")}`).join("<br>")}</div>
-<div class="acts"><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="https://wa.me/${esc(intl)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send details on WhatsApp</a></div></div>`;
+<div class="acts"><a class="lnk" href="tel:${esc(tel)}">Call</a><a class="lnk" href="${esc(whatsappUrl(o.phone, whatsappText(full)))}" target="_blank" rel="noopener">Send by WhatsApp</a><a class="lnk" href="${esc(smsUrl(o.phone, smsText(full)))}">Send by SMS</a></div></div>`;
     }).join("") + (list.length > ordersShown ? `<button type="button" class="sec" data-more="1" style="width:100%">Show more (${list.length - ordersShown} left)</button>` : "");
 }
 $("oq").addEventListener("input", () => { ordersShown = 30; renderMyOrders(); });
