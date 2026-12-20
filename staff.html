@@ -86,6 +86,12 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 <div id="ccount" class="mut" aria-live="polite"></div>
 <div id="cl"></div>
 </section>
+
+<section id="deliveryApp" hidden>
+<h2>My deliveries</h2>
+<p class="mut">Orders assigned to you appear here. Contact the customer, deliver the order, then update its delivery status.</p>
+<div id="deliveryList"></div>
+</section>
 </div>
 
 <div id="toast" role="status" hidden></div>
@@ -96,17 +102,17 @@ window.addEventListener("unhandledrejection", function(e){ var b=document.getEle
 </script>
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
-import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold } from "./search.js?v=20261220s";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let current = null, me = null, clients = [], unsub = null, editId = null, busy = false;
+let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, deliveryOrders = [], editId = null, busy = false;
 
-const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
+const show = id => ["login", "gate", "reqSec", "app", "deliveryApp"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
-const stop = () => { if (unsub) { unsub(); unsub = null; } };
+const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } deliveryOrders = []; };
 
 // Phone numbers are stored as 234 + 10 digits, e.g. 2348031234567. Returns null when it cannot be a Nigerian number.
 function normPhone(raw) {
@@ -156,8 +162,64 @@ async function check(u) {
   }
   if (me.status !== "approved") { gate("This staff account is not active. Please contact the admin.", '<button class="sec" data-so="1">Sign out</button>'); return; }
   if (me.role === "salesman") { show("app"); watchClients(); return; }
-  gate(`You are approved as delivery staff, ${esc(me.name)}. Your deliveries page arrives in the next update.`, '<button class="sec" data-so="1">Sign out</button>');
+  if (me.role === "delivery") { show("deliveryApp"); watchMyDeliveries(); return; }
+  gate("This staff role does not have a page yet. Contact the admin.", '<button class="sec" data-so="1">Sign out</button>');
 }
+
+/* ---- delivery staff work queue ---- */
+function watchMyDeliveries() {
+  if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; }
+  unsubDelivery = onSnapshot(query(collection(db, "orders"), where("deliveryUid", "==", current.uid)), snap => {
+    deliveryOrders = snap.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b) => (b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+    renderDeliveries();
+  }, err => { $("deliveryList").innerHTML = '<p class="err">Could not load assigned deliveries. Ask the admin to confirm the latest Firestore rules are published. '+esc(err.message)+'</p>'; });
+}
+function renderDeliveries() {
+  const active = deliveryOrders.filter(o => o.status !== "cancelled");
+  $("deliveryList").innerHTML = !active.length ? '<div class="card"><p class="mut">No deliveries have been assigned to you yet.</p></div>' : active.map(o => {
+    const code=o.trackingCode||o.id, done=o.status==="delivered", waiting=o.status!=="dispatched"&&!done;
+    const items=(o.items||[]).map(i=>Number(i.qty||0)+" × "+esc(i.name||"Product")).join("<br>");
+    const tel=String(o.phone||"").replace(/\D/g,"");
+    const wa="https://wa.me/"+(tel.startsWith("0")?"234"+tel.slice(1):tel)+"?text="+encodeURIComponent("Hello "+(o.name||"")+", I am contacting you about your ÀtẹMart delivery "+code+".");
+    return '<div class="card"><div class="item"><strong>'+esc(code)+' · '+esc(o.name||"Customer")+'</strong><span class="bdg '+(done?'ok':o.deliveryStatus==="failed"?'warn':'')+'">'+(done?"Delivered":o.deliveryStatus==="failed"?"Delivery issue":waiting?"Awaiting dispatch":"Out for delivery")+'</span></div>'+
+      '<div class="mut">'+esc(o.phone||"")+' · '+esc(o.address||"")+'</div><div style="margin:10px 0">'+items+'</div><div class="mut">Order total: ₦'+Number(o.total||0).toLocaleString("en-NG")+'</div>'+
+      (o.deliveryNote?'<p class="mut">Last delivery note: '+esc(o.deliveryNote)+'</p>':'')+
+      '<div class="acts"><a class="lnk" href="tel:'+esc(tel)+'">Call customer</a><a class="lnk" href="'+wa+'" target="_blank" rel="noopener">WhatsApp</a></div>'+
+      (waiting?'<p class="mut">The admin must mark this order as out for delivery before you can complete it.</p>':done?'<p class="mut">Delivery completed.</p>':'<div class="acts"><button type="button" data-delivered="'+esc(o.id)+'">Mark delivered</button><button type="button" class="sec" data-delivery-issue="'+esc(o.id)+'">Report an issue</button></div>')+
+      '</div>';
+  }).join("");
+}
+$("deliveryList").onclick = async e => {
+  const done=e.target.closest("[data-delivered]"), issue=e.target.closest("[data-delivery-issue]");
+  if(!done&&!issue)return;
+  const id=(done||issue).dataset.delivered||(done||issue).dataset.deliveryIssue;
+  const btn=done||issue;btn.disabled=true;
+  try{
+    if(done){
+      await runTransaction(db,async tx=>{
+        const orderRef=doc(db,"orders",id),trackingRef=doc(db,"orderTracking",id);
+        const orderSnap=await tx.get(orderRef),trackingSnap=await tx.get(trackingRef);
+        if(!orderSnap.exists()||!trackingSnap.exists())throw new Error("Order or tracking record no longer exists.");
+        const order=orderSnap.data();
+        if(order.deliveryUid!==current.uid)throw new Error("This order is no longer assigned to you.");
+        if(order.status!=="dispatched")throw new Error("Only an order marked Out for delivery can be completed.");
+        tx.update(orderRef,{status:"delivered",deliveryStatus:"delivered",deliveredAt:serverTimestamp(),deliveryUpdatedAt:serverTimestamp()});
+        tx.update(trackingRef,{status:"delivered"});
+      });
+      toast("Delivery marked complete");
+    }else{
+      const note=prompt("Describe the delivery issue (e.g. customer unavailable):");if(!note||!note.trim()){btn.disabled=false;return;}
+      await runTransaction(db,async tx=>{
+        const ref=doc(db,"orders",id),snap=await tx.get(ref);
+        if(!snap.exists())throw new Error("Order no longer exists.");
+        const order=snap.data();if(order.deliveryUid!==current.uid||order.status!=="dispatched")throw new Error("This order is no longer assigned to you or is not out for delivery.");
+        tx.update(ref,{deliveryStatus:"failed",deliveryNote:note.trim().slice(0,500),deliveryUpdatedAt:serverTimestamp()});
+      });
+      toast("Delivery issue reported");
+    }
+  }catch(err){alert(err.message||"Could not update delivery.");}
+  finally{btn.disabled=false;}
+};
 
 /* ---- request access ---- */
 $("reqF").onsubmit = async e => {
