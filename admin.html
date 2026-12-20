@@ -137,6 +137,19 @@ button{min-height:44px}
 </form>
 <details id="missBox" class="card" hidden><summary><strong id="missT">Searches with no results</strong></summary>
 <p class="mut">What shoppers typed but did not find. Pick the product they probably meant and add their word to it, so next time it is found.</p><div id="missL"></div></details>
+<section class="card" id="productBulkTools">
+<strong>Bulk product management</strong>
+<p class="mut">Download a template, import an Excel/CSV catalogue with a review before saving, or export your current products.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+<button type="button" class="sec" id="bulkTemplate">Download Excel template</button>
+<button type="button" class="sec" id="bulkExport">Export products (.xlsx)</button>
+</div>
+<label for="bulkFile">Import products from Excel (.xlsx) or CSV (.csv)</label>
+<input id="bulkFile" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+<div id="bulkStatus" class="mut" role="status" aria-live="polite">Use a product ID from an export to update that product. Leave ID blank to add a new product.</div>
+<div id="bulkPreview" class="mut"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" id="bulkApply" disabled>Import valid rows</button><button type="button" class="sec" id="bulkCancel" hidden>Clear preview</button></div>
+</section>
 <h2>Your products</h2>
 <label for="productManagerSearch">Search products by name, category, brand or keyword</label>
 <input id="productManagerSearch" type="search" placeholder="Try: soda, indomi, rice under 50000, out of stock…">
@@ -312,6 +325,141 @@ async function loadProducts() {
   pIdx = buildProductIndex(products);
   renderProductManager(); renderDashboard(); loadMisses();
 }
+
+/* ---------- Product bulk Excel import/export ---------- */
+const BULK_COLUMNS = ["id","name","category","unit","emoji","description","search_terms","in_stock","pricing_mode","tiers_json","images_json"];
+let bulkRows = [], bulkReady = false;
+async function getXlsx() {
+  return await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
+}
+function bulkWorkbook(XLSX, rows, filename) {
+  const ws = XLSX.utils.json_to_sheet(rows, { header: BULK_COLUMNS });
+  ws["!cols"] = [18,28,20,14,10,34,30,12,14,42,42].map(wch => ({ wch }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Products");
+  XLSX.writeFile(wb, filename);
+}
+function productBulkRow(p) {
+  return {
+    id: p.id || "", name: p.name || "", category: p.category || "", unit: p.unit || "",
+    emoji: p.emoji || "", description: p.description || "",
+    search_terms: termsOf(p).join(", "), in_stock: p.inStock === false ? "FALSE" : "TRUE",
+    pricing_mode: p.pricingMode === "pack" ? "pack" : "tier",
+    tiers_json: JSON.stringify(Array.isArray(p.tiers) ? p.tiers : []),
+    images_json: JSON.stringify(Array.isArray(p.images) ? p.images : (p.imageUrl ? [p.imageUrl] : []))
+  };
+}
+function clearBulkPreview() {
+  bulkRows = []; bulkReady = false; $("bulkApply").disabled = true;
+  $("bulkCancel").hidden = true; $("bulkPreview").textContent = "";
+  $("bulkStatus").textContent = "Use a product ID from an export to update that product. Leave ID blank to add a new product.";
+  $("bulkFile").value = "";
+}
+$("bulkTemplate").onclick = async () => {
+  try {
+    const XLSX = await getXlsx();
+    const example = {id:"",name:"Example Soft Drink",category:"Beverages",unit:"carton",emoji:"🥤",description:"Optional product description",search_terms:"soda, soft drink, fizzy drink",in_stock:"TRUE",pricing_mode:"tier",tiers_json:'[{"min":1,"price":12000}]',images_json:"[]"};
+    bulkWorkbook(XLSX,[example],"atemart-products-template.xlsx");
+    $("bulkStatus").textContent = "Template downloaded. Replace the example row with your products.";
+  } catch (e) { $("bulkStatus").textContent = "Could not prepare the Excel template. Check your connection and try again."; }
+};
+$("bulkExport").onclick = async () => {
+  try {
+    const XLSX = await getXlsx();
+    bulkWorkbook(XLSX,products.map(productBulkRow),"atemart-products-export.xlsx");
+    $("bulkStatus").textContent = products.length + " product(s) exported.";
+  } catch (e) { $("bulkStatus").textContent = "Could not export products. Check your connection and try again."; }
+};
+function parseBulkBoolean(value) {
+  const v=String(value ?? "").trim().toLowerCase();
+  if (!v || ["true","1","yes","in stock"].includes(v)) return true;
+  if (["false","0","no","out of stock"].includes(v)) return false;
+  throw new Error("in_stock must be TRUE or FALSE");
+}
+function parseBulkJson(value, fallback, label) {
+  if (value === undefined || value === null || String(value).trim() === "") return fallback;
+  try { return JSON.parse(String(value)); } catch (_) { throw new Error(label + " must contain valid JSON"); }
+}
+function validateBulkRow(raw, rowNo, knownIds, seenIds) {
+  const get=k=>raw[k]===undefined||raw[k]===null?"":String(raw[k]).trim();
+  const id=get("id"), name=get("name"), category=get("category"), unit=get("unit");
+  if (!name) throw new Error("name is required");
+  if (!category) throw new Error("category is required");
+  if (!unit) throw new Error("unit is required");
+  if (id && !knownIds.has(id)) throw new Error("unknown product ID; use a blank ID to add a new product");
+  if (id && seenIds.has(id)) throw new Error("duplicate product ID in this file");
+  if (id) seenIds.add(id);
+  const tiers=parseBulkJson(get("tiers_json"),null,"tiers_json");
+  if (!Array.isArray(tiers) || !tiers.length) throw new Error("tiers_json must be a non-empty JSON array");
+  const cleanTiers=tiers.map((t,i)=>{
+    const min=Number(t.min), price=Number(t.price);
+    if (!Number.isFinite(min)||min<1||!Number.isFinite(price)||price<0) throw new Error("tier "+(i+1)+" needs min ≥ 1 and a valid non-negative price");
+    return {min,price};
+  }).sort((a,b)=>a.min-b.min);
+  const images=parseBulkJson(get("images_json"),[],"images_json");
+  if (!Array.isArray(images)||images.length>6||images.some(x=>typeof x!=="string"||!/^https:\/\//i.test(x))) throw new Error("images_json must be an array of up to 6 HTTPS links");
+  const pricingMode=(get("pricing_mode")||"tier").toLowerCase();
+  if (!["tier","pack"].includes(pricingMode)) throw new Error("pricing_mode must be tier or pack");
+  const searchTerms=get("search_terms").split(",").map(x=>x.trim()).filter(Boolean).slice(0,30);
+  return {rowNo,id,data:{
+    name,category,unit,emoji:get("emoji"),description:get("description"),
+    searchTerms,inStock:parseBulkBoolean(get("in_stock")),pricingMode,
+    tiers:cleanTiers,images,imageUrl:images[0]||""
+  }};
+}
+$("bulkFile").onchange = async () => {
+  clearBulkPreview();
+  const file=$("bulkFile").files && $("bulkFile").files[0];
+  if(!file) return;
+  try {
+    const XLSX=await getXlsx();
+    const bytes=await file.arrayBuffer();
+    const wb=XLSX.read(bytes,{type:"array"});
+    const sheet=wb.Sheets[wb.SheetNames[0]];
+    const rawRows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
+    if(!rawRows.length) throw new Error("The selected sheet has no product rows.");
+    const knownIds=new Set(products.map(p=>p.id)),seenIds=new Set(),errors=[];
+    bulkRows=[];
+    rawRows.forEach((raw,i)=>{
+      try { bulkRows.push(validateBulkRow(raw,i+2,knownIds,seenIds)); }
+      catch(e) { errors.push("Row "+(i+2)+": "+e.message); }
+    });
+    const updates=bulkRows.filter(x=>x.id).length, adds=bulkRows.length-updates;
+    $("bulkStatus").textContent=bulkRows.length+" valid row(s): "+adds+" new, "+updates+" update(s). "+errors.length+" error(s).";
+    $("bulkPreview").innerHTML=(errors.length?'<div style="color:var(--o);margin-top:6px"><strong>Fix these rows in Excel and re-upload:</strong><ul>'+errors.slice(0,12).map(x=>"<li>"+esc(x)+"</li>").join("")+(errors.length>12?"<li>…and "+(errors.length-12)+" more.</li>":"")+"</ul></div>":"<p>All rows passed validation. Existing products will be updated by ID; blank IDs create new products.</p>")+
+      (bulkRows.length?'<div class="mut">Preview: '+bulkRows.slice(0,5).map(x=>esc(x.data.name)+(x.id?" (update)":" (new)")).join(" · ")+(bulkRows.length>5?" · …":"")+"</div>":"");
+    bulkReady=errors.length===0&&bulkRows.length>0;
+    $("bulkApply").disabled=!bulkReady;
+    $("bulkCancel").hidden=false;
+  } catch(e) {
+    $("bulkStatus").textContent=e.message||"Could not read this spreadsheet.";
+    $("bulkApply").disabled=true;
+  }
+};
+$("bulkCancel").onclick=clearBulkPreview;
+$("bulkApply").onclick=async()=>{
+  if(!bulkReady||!bulkRows.length)return;
+  if(!await confirmDialog({title:"Import "+bulkRows.length+" product row(s)?",text:"This updates catalogue details only. Inventory, orders, payment records and stock movements will not be changed.",ok:"Import products"}))return;
+  $("bulkApply").disabled=true;
+  try {
+    for(let start=0;start<bulkRows.length;start+=400){
+      const batch=writeBatch(db);
+      bulkRows.slice(start,start+400).forEach(row=>{
+        if(row.id) batch.set(doc(db,"products",row.id),row.data,{merge:true});
+        else batch.set(doc(collection(db,"products")),{...row.data,createdAt:serverTimestamp()});
+      });
+      await batch.commit();
+    }
+    const count=bulkRows.length;
+    clearBulkPreview();
+    await loadProducts();
+    $("bulkStatus").textContent="Successfully imported "+count+" product(s).";
+    toast(count+" product(s) imported");
+  } catch(e) {
+    $("bulkStatus").textContent="Import stopped: "+(e.message||"check your connection and permissions")+". If a very large file was used, check the catalogue before retrying.";
+    $("bulkApply").disabled=false;
+  }
+};
 
 /* ---------- Teach the search ---------- */
 const termsOf = p => (Array.isArray(p.searchTerms) ? p.searchTerms : String(p.searchTerms || "").split(",")).map(x => x.trim()).filter(Boolean);
