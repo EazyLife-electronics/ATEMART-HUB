@@ -52,7 +52,7 @@ async function receivePurchase(e){
       if(!productSnap.exists())throw new Error("Product no longer exists.");
       const old=invSnap.exists()?invSnap.data():{}, before=Math.max(0,Number(old.quantityOnHand)||0), after=before+qty;
       const latestProduct=productSnap.data();
-      tx.set(inventoryRef,{productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantityOnHand:after,reorderLevel:Math.max(0,Number(old.reorderLevel)||0),costPrice:unitCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(inventoryRef,{productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantityOnHand:after,reorderLevel:old.reorderLevel==null?2:Math.max(0,Number(old.reorderLevel)||0),costPrice:unitCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       tx.set(purchaseRef,{supplierId,supplierName:supplier.name,productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantity:qty,unitCost,totalCost:qty*unitCost,reference,notes,status:"received",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
       tx.set(movementRef,{productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",type:"purchase_received",quantity:qty,previousQty:before,newQty:after,reason:"Supplier purchase received",reference:reference||supplier.name,purchaseId:purchaseRef.id,supplierId,supplierName:supplier.name,unitCost,totalCost:qty*unitCost,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     });
