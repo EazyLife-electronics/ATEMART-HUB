@@ -40,6 +40,21 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Anonymous log of searches that found nothing, so the admin can teach the search.
+    // The public may only add or bump a counter, never read, edit text or delete.
+    match /searchMisses/{missId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['q','count','last'])
+        && request.resource.data.q is string
+        && request.resource.data.q.size() >= 2 && request.resource.data.q.size() <= 60
+        && request.resource.data.count == 1
+        && request.resource.data.last == request.time
+        && missId.size() <= 64;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count','last'])
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.last == request.time;
+    }
+
     match /orders/{orderId} {
       // Full customer and delivery details are private to the owner and admins.
       allow get: if isAdmin() || (request.auth != null && resource.data.get('uid', null) == request.auth.uid);
