@@ -1,4 +1,5 @@
 import { auth, db } from "./auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   collection, doc, addDoc, onSnapshot, query, orderBy, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -59,6 +60,7 @@ async function receivePurchase(e){
   }catch(err){alert("Purchase was not received: "+err.message);}
   finally{if($("purchaseSubmit")){$("purchaseSubmit").disabled=false;$("purchaseSubmit").textContent="Receive stock";}}
 }
+onAuthStateChanged(auth,user=>{if(!user)stopPurchases();});
 export function initPurchases(){
   if(started)return;started=true;
   stops.push(onSnapshot(query(collection(db,"products"),orderBy("name")),s=>{products=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
