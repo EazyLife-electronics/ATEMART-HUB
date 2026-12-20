@@ -135,6 +135,9 @@ service cloud.firestore {
         && hasMatchingTracking(orderId);
 
       allow update, delete: if isAdmin();
+      match /payments/{paymentId} {
+        allow read, write: if isAdmin();
+      }
     }
 
     match /orderTracking/{trackingCode} {
