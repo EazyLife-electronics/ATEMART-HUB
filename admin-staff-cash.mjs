@@ -1,5 +1,5 @@
 import { auth, db } from "./auth.js";
-import { collection, doc, onSnapshot, query, orderBy, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, getDocs, onSnapshot, query, orderBy, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { alertDialog, confirmDialog } from "./ui.js?v=20261221a";
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
@@ -23,6 +23,12 @@ function render(){
 }
 async function verify(id){
  const claimRef=doc(db,"staffCollections",id);
+ // Read any legacy payment entries before the transaction. The order document
+ // is re-read inside the transaction and acts as the concurrency lock; once a
+ // concurrent payment writes paymentTotal, a retry uses that canonical total.
+ const claimSnap=await getDocs(collection(db,"orders",(claims.find(x=>x.id===id)||{}).orderId||"__missing__","payments"));
+ const legacyPaid=claimSnap.docs.reduce((sum,d)=>sum+Math.max(0,Number(d.data().amount)||0),0);
+ const legacyRefunded=claimSnap.docs.reduce((sum,d)=>sum+Math.max(0,Number(d.data().refundAmount)||0),0);
  await runTransaction(db,async tx=>{
   const cs=await tx.get(claimRef);if(!cs.exists())throw new Error("Collection claim no longer exists.");
   const c=cs.data();if(c.status!=="pending")throw new Error("This claim has already been reviewed.");
@@ -31,13 +37,14 @@ async function verify(id){
   if(!os.exists())throw new Error("Linked order no longer exists.");
   const o=os.data();if(o.salesmanId!==c.staffUid)throw new Error("The order is not assigned to this salesperson.");
   if(!["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase()))throw new Error("Only approved orders can receive verified payments.");
-  const amount=Number(c.amount)||0,paid=Math.max(0,Number(o.paymentTotal)||0),due=Math.max(0,Number(o.total||0)-paid);
-  if(amount<=0||amount>due+.01)throw new Error("The amount now exceeds the order's outstanding balance. Review the order before proceeding.");
+  const amount=Number(c.amount)||0,paid=o.paymentTotal==null?legacyPaid:Math.max(0,Number(o.paymentTotal)||0),refunded=o.paymentTotal==null?legacyRefunded:0,due=Math.max(0,Number(o.total||0)-Math.max(0,paid-refunded));
+  if(amount<=0||amount>due+.001)throw new Error("The amount now exceeds the order's outstanding balance. Review the order before proceeding.");
   if(!fs.exists())throw new Error("Establish the finance opening position before verifying collections.");
   const payRef=doc(collection(db,"orders",c.orderId,"payments")),journalRef=doc(collection(db,"financeTransactions"));
   const method=c.method||"other",heldByStaff=method==="cash"||method==="other",cashAccount=method==="bank_transfer"?"bank":method==="pos"?"pos_clearing":"staff_cash_custody",cashBalance=bs.exists()?Number(bs.data().balance)||0:0;
   tx.set(payRef,{amount,method,reference:c.reference||"",note:"Verified salesperson collection",receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:auth.currentUser.uid,collectedByUid:c.staffUid,collectionClaimId:id});
-  tx.update(orderRef,{paymentTotal:paid+amount,paymentBalance:Math.max(0,due-amount),paymentStatus:due-amount<=0?"paid":"partial",paymentUpdatedAt:serverTimestamp()});
+  const newPaid=paid+amount,newDue=Math.max(0,due-amount);
+  tx.update(orderRef,{paymentTotal:newPaid,paymentBalance:newDue,paymentStatus:newDue<=.001?"paid":"partial",paymentUpdatedAt:serverTimestamp()});
   if(heldByStaff)tx.set(balanceRef,{staffUid:c.staffUid,staffName:c.staffName||"Salesperson",balance:cashBalance+amount,updatedAt:serverTimestamp(),updatedByUid:auth.currentUser.uid},{merge:true});
   tx.set(journalRef,{type:"staff_collection_verified",description:"Verified customer collection · "+(c.orderCode||c.orderId),reference:c.reference||"",orderId:c.orderId,staffUid:c.staffUid,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:"accounts_receivable",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   tx.update(claimRef,{status:"verified",verifiedAt:serverTimestamp(),verifiedByUid:auth.currentUser.uid});
