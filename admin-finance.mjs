@@ -17,7 +17,7 @@ const EXPENSES = {
   utilities:"Electricity & utilities", communication:"Phone, data & internet", repairs:"Repairs & maintenance",
   bank_charges:"Bank & POS charges", packaging:"Packaging", marketing:"Marketing & advertising",
   professional:"Professional & accounting fees", insurance:"Insurance", taxes:"Taxes & levies",
-  security:"Security", cleaning:"Cleaning", interest:"Loan interest & finance charges",
+  security:"Security", cleaning:"Cleaning", interest:"Loan interest & finance charges", stock_adjustment:"Stock damage / adjustment loss",
   other_expense:"Other operating expense"
 };
 const LIABILITY = {supplier_payable:"Supplier / trade payable",loan_payable:"Loans payable",other_payable:"Other liabilities",tax_payable:"Tax payable"};
