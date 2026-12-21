@@ -52,7 +52,11 @@ function liabilityBalance(code,base=0){return Math.max(0,base-transactions.reduc
 function metrics(){
  const cash={};for(const code of Object.keys(CASH))cash[code]=num(opening?.[code]||0)+accountNet(code);
  const cashTotal=Object.values(cash).reduce((a,b)=>a+b,0);
- const warehouseStockValue=[...inventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);\n const salespersonStockValue=[...locationInventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);\n const internalTransitStockValue=stockTransfers.filter(t=>t.type==="issue"&&t.status==="in_transit").reduce((s,t)=>s+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);\n const supplierTransitStockValue=purchases.filter(p=>p.status==="in_transit"||p.status==="ordered"||p.status==="part_received").filter(p=>p.ownershipStatus==="owned").reduce((s,p)=>s+Math.max(0,num(p.quantity)-num(p.quantityReceived))*num(p.unitCost),0);\n const operationalStock=warehouseStockValue+salespersonStockValue+internalTransitStockValue+supplierTransitStockValue;
+ const warehouseStockValue=[...inventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
+ const salespersonStockValue=[...locationInventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
+ const internalTransitStockValue=stockTransfers.filter(t=>t.type==="issue"&&t.status==="in_transit").reduce((s,t)=>s+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);
+ const supplierTransitStockValue=purchases.filter(p=>p.status==="in_transit"||p.status==="ordered"||p.status==="part_received").filter(p=>p.ownershipStatus==="owned").reduce((s,p)=>s+Math.max(0,num(p.quantity)-num(p.quantityReceived))*num(p.unitCost),0);
+ const operationalStock=warehouseStockValue+salespersonStockValue+internalTransitStockValue+supplierTransitStockValue;
  const stock=opening?num(opening.inventoryValue)+accountNet("inventory_asset"):operationalStock;
  const stockVariance=operationalStock-stock;
  const receivables=orders.filter(approved).reduce((s,o)=>{const total=num(o.total),paid=o.paymentTotal==null?0:num(o.paymentTotal);return s+Math.max(0,total-paid);},0);
@@ -223,7 +227,9 @@ export function initFinance(){
  const panel=$("fn");if(panel&&!focusHandlerBound){panel.addEventListener("focusout",e=>{const from=e.target.closest&&e.target.closest("#fnTxn,#fnOpening"),to=e.relatedTarget;if(from&&(!to||!panel.contains(to))&&renderPending)queueMicrotask(()=>render());},true);focusHandlerBound=true;}
  const watch=(ref,fn,label,key)=>stops.push(onSnapshot(ref,s=>{fn(s);loaded[key]=true;render();},e=>{loadError="Could not load "+label+": "+e.message;const p=$("fn");if(p)p.innerHTML='<div class="card err">'+esc(loadError)+'</div>';}));
  watch(query(collection(db,"orders"),orderBy("createdAt","desc")),s=>{orders=s.docs.map(d=>({id:d.id,...d.data()}));},"orders","orders");
- watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));},"inventory","inventory");\n watch(collection(db,"locationInventory"),s=>{locationInventory=new Map(s.docs.map(d=>[d.id,d.data()]));},"salesperson stock","locations");\n watch(collection(db,"stockTransfers"),s=>{stockTransfers=s.docs.map(d=>({id:d.id,...d.data()}));},"stock transfers","transfers");
+ watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));},"inventory","inventory");
+ watch(collection(db,"locationInventory"),s=>{locationInventory=new Map(s.docs.map(d=>[d.id,d.data()]));},"salesperson stock","locations");
+ watch(collection(db,"stockTransfers"),s=>{stockTransfers=s.docs.map(d=>({id:d.id,...d.data()}));},"stock transfers","transfers");
  watch(query(collection(db,"financeTransactions"),orderBy("effectiveDate","desc")),s=>{transactions=s.docs.map(d=>({id:d.id,...d.data()}));},"financial ledger","transactions");
  watch(doc(db,"financeSettings","openingBalances"),s=>{opening=s.exists()?s.data():null;},"opening balances","opening");
  watch(query(collection(db,"purchases"),orderBy("createdAt","desc")),s=>{purchases=s.docs.map(d=>({id:d.id,...d.data()}));},"purchases","purchases");
