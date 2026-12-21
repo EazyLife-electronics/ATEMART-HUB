@@ -33,6 +33,7 @@ async function recordPayment(id,payment){
  const legacyPayments=await paymentsFor(id);
  await runTransaction(db,async tx=>{
   const orderSnap=await tx.get(orderRef);if(!orderSnap.exists())throw new Error("Order no longer exists.");
+  const openingSnap=await tx.get(doc(db,"financeSettings","openingBalances"));
   const order=orderSnap.data();if(CLOSED.has(String(order.status||"").toLowerCase()))throw new Error("Payment collection is closed for this order.");
   const prior=summary(order,legacyPayments);
   const paidBefore=order.paymentTotal==null?prior.paid:Math.max(0,Number(order.paymentTotal)||0);
@@ -44,7 +45,7 @@ async function recordPayment(id,payment){
   const isApproved=["confirmed","dispatched","delivered"].includes(String(order.status||"").toLowerCase());
   const creditAccount=isApproved?"accounts_receivable":"customer_deposits";
   const depositTotal=isApproved?Math.max(0,Number(order.customerDepositTotal)||0):Math.max(0,Number(order.customerDepositTotal)||0)+amount;
-  tx.set(financeRef,{type:isApproved?"customer_receipt":"customer_deposit",description:(isApproved?"Customer payment · ":"Customer advance · ")+(order.trackingCode||id),reference:String(payment.reference||"").trim(),orderId:id,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:creditAccount,debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:user.uid});
+  if(openingSnap.exists())tx.set(financeRef,{type:isApproved?"customer_receipt":"customer_deposit",description:(isApproved?"Customer payment · ":"Customer advance · ")+(order.trackingCode||id),reference:String(payment.reference||"").trim(),orderId:id,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:creditAccount,debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:user.uid});
   tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",...(isApproved?{}:{customerDepositTotal:depositTotal}),paymentUpdatedAt:serverTimestamp()});
  });
 }
