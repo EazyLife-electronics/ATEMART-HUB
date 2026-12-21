@@ -291,8 +291,8 @@ $("staffCollectionForm").onsubmit=async e=>{
  if(!await confirmDialog({title:"Submit customer collection?",text:"You are confirming that you physically received ₦"+amount.toLocaleString("en-NG")+" for "+(order.trackingCode||order.id)+". Admin must verify it before the order is marked paid.",ok:"Submit collection"}))return;
  btn.disabled=true;
  try{
-  const claim=await addDoc(collection(db,"staffCollections"),{staffUid:current.uid,staffName:me.name||"Salesperson",orderId,orderCode:order.trackingCode||order.id,customerName:order.name||"",amount,method,reference,status:"pending",createdAt:serverTimestamp()});
-  staffCollections.push({id:claim.id,orderId,amount,status:"pending",method,reference,orderCode:order.trackingCode||order.id});$("staffCollectionForm").reset();renderStaffCollections();toast("Collection submitted for admin verification.");
+  await addDoc(collection(db,"staffCollections"),{staffUid:current.uid,staffName:me.name||"Salesperson",orderId,orderCode:order.trackingCode||order.id,customerName:order.name||"",amount,method,reference,status:"pending",createdAt:serverTimestamp()});
+  $("staffCollectionForm").reset();toast("Collection submitted for admin verification. Your history will update automatically.");
  }catch(err){alertDialog("Could not submit collection: "+err.message);}
  finally{btn.disabled=false;}
 };
