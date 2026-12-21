@@ -161,7 +161,7 @@ let staffCatalogueProducts = [],staffCollections=[],unsubCollections=null;
 const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
-const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } unsubStock.forEach(fn=>fn());unsubStock=[];deliveryOrders = []; salesOrders = []; stockProducts=[];stockBalances=[];stockTransfers=[];stockTransfersOut=[];stockReceipts=[]; };
+const stop = () => { if (unsubCollections) { unsubCollections(); unsubCollections = null; } staffCollections=[]; if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } unsubStock.forEach(fn=>fn());unsubStock=[];deliveryOrders = []; salesOrders = []; stockProducts=[];stockBalances=[];stockTransfers=[];stockTransfersOut=[];stockReceipts=[]; };
 
 // Phone numbers are stored as 234 + 10 digits, e.g. 2348031234567. Returns null when it cannot be a Nigerian number.
 function normPhone(raw) {
