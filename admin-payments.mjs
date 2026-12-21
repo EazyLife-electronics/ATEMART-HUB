@@ -27,7 +27,7 @@ async function recordPayment(id,payment){
  if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a payment amount greater than zero.");
  if(!Object.prototype.hasOwnProperty.call(METHODS,method))throw new Error("Choose a valid payment method.");
  const user=auth.currentUser;if(!user)throw new Error("Admin session expired. Sign in again.");
- const orderRef=doc(db,"orders",id),paymentRef=doc(collection(db,"orders",id,"payments"));
+ const orderRef=doc(db,"orders",id),paymentRef=doc(collection(db,"orders",id,"payments")),financeRef=doc(collection(db,"financeTransactions"));
  // Firestore transactions support document reads, not query reads. Load legacy
  // payment entries first; the order document remains the transaction lock.
  const legacyPayments=await paymentsFor(id);
@@ -39,7 +39,7 @@ async function recordPayment(id,payment){
   const balanceBefore=order.paymentBalance==null?Math.max(0,prior.total-Math.max(0,paidBefore-prior.refunded)):Math.max(0,Number(order.paymentBalance)||0);
   if(amount>balanceBefore)throw new Error("Payment exceeds the outstanding balance of "+money(balanceBefore)+".");
   const paidTotal=paidBefore+amount, netPaid=Math.max(0,paidTotal-prior.refunded), balance=Math.max(0,prior.total-netPaid);
-  tx.set(paymentRef,{amount,method,reference:String(payment.reference||"").trim(),note:String(payment.note||"").trim(),receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:user.uid,recordedByEmail:user.email||""});
+  tx.set(paymentRef,{amount,method,reference:String(payment.reference||"").trim(),note:String(payment.note||"").trim(),receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:user.uid,recordedByEmail:user.email||""});\n  const cashAccount=method==="bank_transfer"?"bank":method==="pos"||method==="card"?"pos_clearing":method==="cash"?"cash_on_hand":"other_cash";\n  tx.set(financeRef,{type:"customer_receipt",description:"Customer payment · "+(order.trackingCode||id),reference:String(payment.reference||"").trim(),orderId:id,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:"accounts_receivable",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:user.uid});
   tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",paymentUpdatedAt:serverTimestamp()});
  });
 }
