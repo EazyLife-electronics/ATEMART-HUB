@@ -1,6 +1,6 @@
 import { auth, db } from "./auth.js";
 import { collection, doc, getDoc, getDocs, onSnapshot, query, orderBy, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { alertDialog, confirmDialog } from "./ui.js?v=20261221a";
+import { alertDialog, confirmDialog, formDialog } from "./ui.js?v=20261221a";
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
 const METHODS={cash:"Cash",bank_transfer:"Bank transfer",pos:"POS",other:"Other"};
@@ -54,8 +54,8 @@ async function verify(id){
  });
 }
 async function reject(id){
- const note=prompt("Reason for rejecting this collection claim (required):");if(!note||!note.trim())return;
- await runTransaction(db,async tx=>{const r=doc(db,"staffCollections",id),s=await tx.get(r);if(!s.exists()||s.data().status!=="pending")throw new Error("Claim is no longer pending.");tx.update(r,{status:"rejected",adminNote:note.trim().slice(0,240),reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});});
+ const result=await formDialog({title:"Reject collection claim",text:"Give a clear reason so the salesperson can understand the decision.",fields:[{name:"note",label:"Reason for rejection",type:"textarea",required:true,maxlength:240}],ok:"Reject claim",danger:true});if(!result||!result.note)return;
+ await runTransaction(db,async tx=>{const r=doc(db,"staffCollections",id),s=await tx.get(r);if(!s.exists()||s.data().status!=="pending")throw new Error("Claim is no longer pending.");tx.update(r,{status:"rejected",adminNote:result.note.slice(0,240),reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});});
 }
 async function remit(e){
  e.preventDefault();const uid=$("staffRemitPerson").value,amount=Math.round(Number($("staffRemitAmount").value)*100)/100,account=$("staffRemitAccount").value,reference=$("staffRemitReference").value.trim();
