@@ -275,7 +275,7 @@ function watchStaffCollections(){
 function renderStaffCollections(){
  const select=$("staffCollectionOrder");if(!select)return;
  const keep=select.value,pendingByOrder=new Map();staffCollections.filter(x=>x.status==="pending").forEach(x=>pendingByOrder.set(x.orderId,(pendingByOrder.get(x.orderId)||0)+Number(x.amount||0)));
- const dueFor=o=>Math.max(0,Number(o.total||0)-Number(o.paymentTotal||0)-(pendingByOrder.get(o.id)||0));
+ const dueFor=o=>Math.max(0,(o.paymentBalance!=null?Number(o.paymentBalance):Number(o.total||0)-Number(o.paymentTotal||0))-(pendingByOrder.get(o.id)||0));
  const eligible=salesOrders.filter(o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase())&&dueFor(o)>.001);
  select.innerHTML='<option value="">Choose an approved order</option>'+eligible.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.trackingCode||o.id)+' · '+esc(o.name||"Customer")+' · available ₦'+dueFor(o).toLocaleString("en-NG")+'</option>').join("");
  if(eligible.some(o=>o.id===keep))select.value=keep;
@@ -286,7 +286,7 @@ $("staffCollectionForm").onsubmit=async e=>{
  e.preventDefault();const btn=$("staffCollectionSubmit"),orderId=$("staffCollectionOrder").value,amount=Math.round(Number($("staffCollectionAmount").value)*100)/100;
  const order=salesOrders.find(o=>o.id===orderId),method=$("staffCollectionMethod").value,reference=$("staffCollectionReference").value.trim();
  if(!order||!["confirmed","dispatched","delivered"].includes(String(order.status||"").toLowerCase())){alertDialog("Choose one of your approved orders.");return;}
- const pendingForOrder=staffCollections.filter(x=>x.orderId===orderId&&x.status==="pending").reduce((sum,x)=>sum+Number(x.amount||0),0),due=Math.max(0,Number(order.total||0)-Number(order.paymentTotal||0)-pendingForOrder);
+ const pendingForOrder=staffCollections.filter(x=>x.orderId===orderId&&x.status==="pending").reduce((sum,x)=>sum+Number(x.amount||0),0),baseDue=order.paymentBalance!=null?Number(order.paymentBalance):Number(order.total||0)-Number(order.paymentTotal||0),due=Math.max(0,baseDue-pendingForOrder);
  if(!Number.isFinite(amount)||amount<=0||amount>due+.001){alertDialog("Amount must be positive and no greater than the order's unclaimed outstanding balance of ₦"+due.toLocaleString("en-NG")+".");return;}
  if(!await confirmDialog({title:"Submit customer collection?",text:"You are confirming that you physically received ₦"+amount.toLocaleString("en-NG")+" for "+(order.trackingCode||order.id)+". Admin must verify it before the order is marked paid.",ok:"Submit collection"}))return;
  btn.disabled=true;
