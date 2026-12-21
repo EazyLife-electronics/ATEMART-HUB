@@ -291,7 +291,18 @@ $("staffCollectionForm").onsubmit=async e=>{
  if(!await confirmDialog({title:"Submit customer collection?",text:"You are confirming that you physically received ₦"+amount.toLocaleString("en-NG")+" for "+(order.trackingCode||order.id)+". Admin must verify it before the order is marked paid.",ok:"Submit collection"}))return;
  btn.disabled=true;
  try{
-  await addDoc(collection(db,"staffCollections"),{staffUid:current.uid,staffName:me.name||"Salesperson",orderId,orderCode:order.trackingCode||order.id,customerName:order.name||"",amount,method,reference,status:"pending",createdAt:serverTimestamp()});
+  const claimRef=doc(collection(db,"staffCollections")),lockRef=doc(db,"staffCollectionLocks",orderId);
+  await runTransaction(db,async tx=>{
+   const [freshOrder,existingLock]=await Promise.all([tx.get(doc(db,"orders",orderId)),tx.get(lockRef)]);
+   if(!freshOrder.exists())throw new Error("The order no longer exists.");
+   const live=freshOrder.data();
+   if(live.salesmanId!==current.uid||!["confirmed","dispatched","delivered"].includes(String(live.status||"").toLowerCase()))throw new Error("This order is no longer eligible for your collection claim.");
+   if(existingLock.exists())throw new Error("A collection claim for this order is already awaiting admin review. Please wait for the decision.");
+   const liveDue=Math.max(0,(live.paymentBalance!=null?Number(live.paymentBalance):Number(live.total||0)-Number(live.paymentTotal||0)));
+   if(amount>liveDue+.001)throw new Error("The order balance changed. Refresh and enter an amount within the current outstanding balance.");
+   tx.set(claimRef,{staffUid:current.uid,staffName:me.name||"Salesperson",orderId,orderCode:live.trackingCode||orderId,customerName:live.name||"",amount,method,reference,status:"pending",createdAt:serverTimestamp()});
+   tx.set(lockRef,{claimId:claimRef.id,staffUid:current.uid,amount,createdAt:serverTimestamp()});
+  });
   $("staffCollectionForm").reset();toast("Collection submitted for admin verification. Your history will update automatically.");
  }catch(err){alertDialog("Could not submit collection: "+err.message);}
  finally{btn.disabled=false;}
