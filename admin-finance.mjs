@@ -110,7 +110,8 @@ function render(){
  if(!hasOpening)warnings.push("Enter opening cash and liability balances to establish a reliable starting point.");
  if(m.working<0)warnings.push("Negative working capital: short-term liabilities exceed current assets.");
  if(m.equity<0)warnings.push("Negative equity: recorded liabilities exceed recorded assets.");
- if(m.cashTotal<=0)warnings.push("No positive cash balance is recorded.");\n if(Math.abs(m.stockVariance)>1)warnings.push("Inventory ledger and current quantity-at-latest-cost valuation differ by "+money(m.stockVariance)+". Review stock costs and adjustment movements.");
+ if(m.cashTotal<=0)warnings.push("No positive cash balance is recorded.");
+ if(Math.abs(m.stockVariance)>1)warnings.push("Inventory ledger and current quantity-at-latest-cost valuation differ by "+money(m.stockVariance)+". Review stock costs and adjustment movements.");
  if(m.receivables>allApprovedSales*.5&&allApprovedSales>0)warnings.push("A large share of approved sales remains unpaid.");
  if(uncostedStock>0)warnings.push(uncostedStock+" stocked product record(s) have no cost price; inventory value may be understated.");
  if(uncostedSales>0)warnings.push(uncostedSales+" approved sale(s) had no recorded stock cost; gross profit is overstated until those costs are corrected.");
