@@ -272,12 +272,18 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Private accounting records. Only approved admins can read or write these financial records.
+    // Private, append-only accounting journal. Posted entries are corrected with new adjusting entries.
     match /financeTransactions/{transactionId} {
-      allow read, write: if isAdmin();
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
     }
+    // Opening balances are a one-time go-live baseline; later corrections belong in the journal.
     match /financeSettings/{settingId} {
-      allow read, write: if isAdmin() && settingId == "openingBalances";
+      allow get: if isAdmin() && settingId == "openingBalances";
+      allow list: if false;
+      allow create: if isAdmin() && settingId == "openingBalances"
+        && !exists(/databases/$(database)/documents/financeSettings/$(settingId));
+      allow update, delete: if false;
     }
 
     match /clients/{clientId} {
