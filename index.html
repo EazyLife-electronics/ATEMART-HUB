@@ -114,7 +114,7 @@ dialog.pdp{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;padd
 /* ---- homepage polish ---- */
 main{scroll-margin-top:70px}#shop,#track{scroll-margin-top:70px}
 body:has(dialog[open]){overflow:hidden}
-@media(max-width:560px){.bar{flex-wrap:wrap}.brand{order:1}.acct{order:2;margin-left:auto}.acct#adminBtn{margin-left:auto}.cartbtn{order:3}.sw{order:4;flex:1 0 100%}.hero .in{padding:32px 16px 30px}}
+@media(max-width:560px){.bar{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px}.brand{grid-column:1;grid-row:1;min-width:0}.brand span{white-space:nowrap}.acct{grid-row:1;grid-column:3;margin:0;max-width:76px;padding:9px 8px}.acct#adminBtn{grid-row:1;grid-column:2;margin:0}.cartbtn{grid-row:1;grid-column:4;padding:10px 11px}.sw{grid-row:2;grid-column:1/4;order:0;min-width:0;width:100%}#atemartThemeSwitch{grid-row:2;grid-column:4;justify-self:end;margin:0!important}.hero .in{padding:32px 16px 30px}}
 .cta-row{display:flex;gap:10px;flex-wrap:wrap}
 .cta.ghost{background:transparent;border:2px solid rgba(255,255,255,.55);padding:10px 18px}
 .perks{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:22px 0 0;font-size:14px;color:#d6e8d3}
@@ -1070,6 +1070,6 @@ renderCodes();
 { const t = new URLSearchParams(location.search).get("track"); if (t) { $("tc").value = t.toUpperCase(); track(); setTimeout(() => $("track").scrollIntoView(), 400); } }
 load();
 </script>
-<script type="module" src="./theme-runtime.mjs?v=20261221b"></script>
+<script type="module" src="./theme-runtime.mjs?v=20261221f"></script>
 </body>
 </html>
