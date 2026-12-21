@@ -8,6 +8,7 @@ const CASH={cash_on_hand:"Cash on hand",bank:"Bank",pos_clearing:"POS / card cle
 let claims=[],balances=[],remittances=[],stops=[],started=false;
 function stop(){stops.forEach(fn=>fn());stops=[];started=false;claims=[];balances=[];remittances=[];}
 function render(){
+ if(!$("staffCashPanel")||!$("staffCashSummary")||!$("staffCashPending")||!$("staffCashBalances")||!$("staffCashHistory")||!$("staffRemitHistory")||!$("staffRemitPerson"))return;
  const pending=claims.filter(x=>x.status==="pending");
  const verified=claims.filter(x=>x.status==="verified");
  const held=balances.reduce((s,x)=>s+Math.max(0,Number(x.balance)||0),0);
@@ -74,19 +75,20 @@ async function remit(e){
    tx.set(r,{staffUid:uid,staffName:row.staffName||"",amount,cashAccount:account,reference,status:"verified",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid});
    tx.set(j,{type:"staff_cash_remittance",description:"Cash remitted by "+(row.staffName||"salesperson"),reference,staffUid:uid,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount:account,lines:[{account, debit:amount,credit:0},{account:"staff_cash_custody",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   });
-  $("staffRemitForm").reset();alertDialog("Remittance recorded and staff cash balance updated.");
+  $("staffRemitForm")?.reset();alertDialog("Remittance recorded and staff cash balance updated.");
  }catch(err){alertDialog("Could not record remittance: "+err.message);}
  finally{btn.disabled=false;}
 }
 export function initStaffCash(){
  if(started)return;started=true;
- $("staffCashPanel").addEventListener("click",async e=>{
+ const panel=$("staffCashPanel");if(!panel){started=false;console.error("ÀtẹMart staff cash panel is missing from admin.html.");return;}
+ panel.addEventListener("click",async e=>{
   const v=e.target.closest("[data-verify]"),r=e.target.closest("[data-reject]");
   try{if(v){v.disabled=true;await verify(v.dataset.verify);alertDialog("Collection verified. Order payment and staff cash custody updated.");}
    if(r){r.disabled=true;await reject(r.dataset.reject);alertDialog("Collection claim rejected.");}}
   catch(err){alertDialog(err.message||"Could not process collection.");}
  });
- $("staffRemitForm").onsubmit=remit;
+ const remitForm=$("staffRemitForm");if(remitForm)remitForm.onsubmit=remit;else console.error("ÀtẹMart staff remittance form is missing from admin.html.");
  stops.push(onSnapshot(query(collection(db,"staffCollections"),orderBy("createdAt","desc")),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffCashPending").textContent="Could not load claims: "+e.message;}));
  stops.push(onSnapshot(collection(db,"staffCashBalances"),s=>{balances=s.docs.map(d=>({id:d.id,...d.data(),staffUid:d.id}));render();},e=>{$("staffCashBalances").textContent="Could not load staff balances: "+e.message;}));
  stops.push(onSnapshot(query(collection(db,"staffRemittances"),orderBy("receivedAt","desc")),s=>{remittances=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffRemitHistory").textContent="Could not load remittance history: "+e.message;}));
