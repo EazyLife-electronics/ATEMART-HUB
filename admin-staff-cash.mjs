@@ -50,14 +50,14 @@ async function reject(id){
 async function remit(e){
  e.preventDefault();const uid=$("staffRemitPerson").value,amount=Math.round(Number($("staffRemitAmount").value)*100)/100,account=$("staffRemitAccount").value,reference=$("staffRemitReference").value.trim();
  if(!uid||!Number.isFinite(amount)||amount<=0||!Object.prototype.hasOwnProperty.call(CASH,account)){alertDialog("Choose a salesperson, a valid receiving account and a positive remittance amount.");return;}
- const row=balances.find(x=>x.staffUid===uid);if(!row||amount>Number(row.balance)+.01){alertDialog("Remittance exceeds verified cash currently held by this salesperson.");return;}
+ const row=balances.find(x=>x.staffUid===uid);if(!row||amount>Number(row.balance)+.001){alertDialog("Remittance exceeds verified cash currently held by this salesperson.");return;}
  if(!await confirmDialog({title:"Record staff remittance?",text:"Confirm that "+money(amount)+" from "+(row.staffName||"this salesperson")+" has physically reached the selected business account. This will reduce staff cash custody.",ok:"Confirm remittance"}))return;
  const btn=$("staffRemitSave");btn.disabled=true;
  try{
   await runTransaction(db,async tx=>{
    const br=doc(db,"staffCashBalances",uid),bs=await tx.get(br),opening=await tx.get(doc(db,"financeSettings","openingBalances"));
    if(!bs.exists()||!opening.exists())throw new Error("Staff balance or finance opening record is missing.");
-   const available=Number(bs.data().balance)||0;if(amount>available+.01)throw new Error("The verified staff balance changed. Refresh and try again.");
+   const available=Number(bs.data().balance)||0;if(amount>available+.001)throw new Error("The verified staff balance changed. Refresh and try again.");
    const j=doc(collection(db,"financeTransactions")),r=doc(collection(db,"staffRemittances"));
    tx.update(br,{balance:Math.max(0,available-amount),updatedAt:serverTimestamp(),updatedByUid:auth.currentUser.uid});
    tx.set(r,{staffUid:uid,staffName:row.staffName||"",amount,cashAccount:account,reference,status:"verified",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid});
