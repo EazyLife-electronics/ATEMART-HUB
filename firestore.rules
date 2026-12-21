@@ -345,7 +345,7 @@ service cloud.firestore {
         && request.resource.data.orderCode == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.trackingCode
         && request.resource.data.customerName == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.name
         && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status in ['confirmed','dispatched','delivered']
-        && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total - get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.get('paymentTotal', 0);
+        && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total;
       allow update, delete: if isAdmin();
     }
     match /staffCashBalances/{uid} {
