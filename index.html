@@ -569,7 +569,7 @@ $("q").addEventListener("input", e => {
   if (!was && term.trim() && cat !== "All") { cat = "All"; chips(); }     // searching looks in every category
   grid(); showSug(); scheduleMiss();
 });
-$("q").addEventListener("focus", showSug);
+$("q").addEventListener("focus", () => { showSug(); $("shop").scrollIntoView({ behavior: "smooth", block: "start" }); });
 $("q").addEventListener("blur", () => { if (!sug.tap) hideSug(); });
 $("q").addEventListener("keydown", e => {
   if (e.key === "ArrowDown") { e.preventDefault(); if ($("sug").hidden) showSug(); else moveSug(1); }
