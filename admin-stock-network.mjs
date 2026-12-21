@@ -95,6 +95,8 @@ async function receiveIssue(id){
    if(!snap.exists()||snap.data().status!=="in_transit")throw new Error("This transfer is no longer awaiting receipt.");
    const t=snap.data(),receipt=receipts.find(r=>r.transferId===id&&r.status==="pending");
    if(!receipt)throw new Error("No receipt confirmation from the salesperson was found.");
+   const receiptRef=doc(db,"stockReceipts",receipt.id),receiptSnap=await tx.get(receiptRef);
+   if(!receiptSnap.exists()||receiptSnap.data().status!=="pending"||receiptSnap.data().transferId!==id)throw new Error("The receipt confirmation has already been processed.");
    const changes=[];
    for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
    for(const c of changes){
@@ -104,7 +106,7 @@ async function receiveIssue(id){
     tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:before+qty,unitCost:num(line.unitCost),totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
    }
    tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid});
-   tx.update(doc(db,"stockReceipts",receipt.id),{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
+   tx.update(receiptRef,{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
   });toast("Stock received into salesperson inventory.");
  }catch(e){alertDialog(e.message||"Could not confirm receipt.");}
 }
