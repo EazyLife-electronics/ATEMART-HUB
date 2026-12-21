@@ -143,13 +143,13 @@ import { getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-fir
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, unsubStock = [], deliveryOrders = [], salesOrders = [], stockProducts = [], stockBalances = [], stockTransfers = [], stockReceipts = [], editId = null, busy = false;
+let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, unsubStock = [], deliveryOrders = [], salesOrders = [], stockProducts = [], stockBalances = [], stockTransfers = [], stockTransfersOut = [], stockReceipts = [], editId = null, busy = false;
 let staffCatalogueProducts = [];
 
 const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
-const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } unsubStock.forEach(fn=>fn());unsubStock=[];deliveryOrders = []; salesOrders = []; stockProducts=[];stockBalances=[];stockTransfers=[];stockReceipts=[]; };
+const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } unsubStock.forEach(fn=>fn());unsubStock=[];deliveryOrders = []; salesOrders = []; stockProducts=[];stockBalances=[];stockTransfers=[];stockTransfersOut=[];stockReceipts=[]; };
 
 // Phone numbers are stored as 234 + 10 digits, e.g. 2348031234567. Returns null when it cannot be a Nigerian number.
 function normPhone(raw) {
@@ -210,7 +210,7 @@ function renderMyStock(){
  $("myStockRows").innerHTML=stockBalances.filter(x=>Number(x.quantityOnHand)>0).map(x=>'<div class="mq"><strong>'+esc(x.productName||"Product")+'</strong><span>'+Number(x.quantityOnHand)+' '+esc(x.unit||"unit")+'</span><span class="mut">'+money(Number(x.quantityOnHand)*Number(x.costPrice))+'</span></div>').join("")||'<p class="mut">No stock has been assigned to your account yet.</p>';
  const options=stockProducts.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name||"Product")+' ('+esc(p.unit||"unit")+')</option>').join("");
  if(!$("stockRequestLines").dataset.ready){$("stockRequestLines").innerHTML=stockLineHtml(options);$("stockRequestLines").dataset.ready="1";}
- $("myStockTransfers").innerHTML=stockTransfers.slice().sort((a,b)=>(b.requestedAt?.seconds||0)-(a.requestedAt?.seconds||0)).map(t=>{
+ $("myStockTransfers").innerHTML=Array.from(new Map([...stockTransfers,...stockTransfersOut].map(t=>[t.id,t])).values()).sort((a,b)=>(b.requestedAt?.seconds||0)-(a.requestedAt?.seconds||0)).map(t=>{
   const hasReceipt=stockReceipts.some(r=>r.transferId===t.id&&["pending","accepted"].includes(r.status));
   const receiptButton=t.status==="in_transit"&&!hasReceipt?'<button class="sec" data-stock-receive="'+esc(t.id)+'">Confirm I received this stock</button>':"";
   return '<div class="card"><div class="item"><strong>'+esc(t.type==="recall"?"Stock return":"Warehouse replenishment")+'</strong><span class="bdg '+(t.status==="in_transit"?"warn":t.status==="rejected"?"bad":"ok")+'">'+esc(String(t.status||"").replace("_"," "))+'</span></div><div class="mut">'+esc(t.requestNote||"")+'</div>'+(t.items||[]).map(x=>'<div class="mq"><span>'+esc(x.productName||"Product")+'</span><strong>'+Number(x.qty)+' '+esc(x.unit||"unit")+'</strong></div>').join("")+receiptButton+'</div>';
@@ -238,6 +238,7 @@ function watchMyStock(){
   renderMyStock();
   unsubStock.push(onSnapshot(query(collection(db,"locationInventory"),where("ownerUid","==",current.uid)),s=>{stockBalances=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockRows").textContent="Could not load your stock. Ask admin to publish the latest stock-account rules. "+e.message;}));
   unsubStock.push(onSnapshot(query(collection(db,"stockTransfers"),where("toUid","==",current.uid)),s=>{stockTransfers=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load stock requests: "+e.message;}));
+  unsubStock.push(onSnapshot(query(collection(db,"stockTransfers"),where("fromUid","==",current.uid)),s=>{stockTransfersOut=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load stock returns: "+e.message;}));
   unsubStock.push(onSnapshot(query(collection(db,"stockReceipts"),where("ownerUid","==",current.uid)),s=>{stockReceipts=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load receipt confirmations: "+e.message;}));
  }).catch(e=>{$("myStockRows").textContent="Could not load product list: "+e.message;});
  $("addStockLine").onclick=addStockRequestLine;
