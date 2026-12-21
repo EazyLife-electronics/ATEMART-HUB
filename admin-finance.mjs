@@ -71,7 +71,10 @@ function metrics(){
  const otherAssets=Math.max(0,num(opening?.otherAssets)+accountNet("other_assets"));
  const assets=cashTotal+stock+receivables+fixedAssets+otherAssets;
  const equity=assets-liabilities;
- const gross=sales-cogs, net=gross-expenses+otherIncome;\n const ownerCapital=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_capital"?num(l.credit)-num(l.debit):0),0),0);\n const ownerDrawings=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_drawings"?num(l.debit)-num(l.credit):0),0),0);\n const retainedEquity=equity-ownerCapital+ownerDrawings;
+ const gross=sales-cogs, net=gross-expenses+otherIncome;
+ const ownerCapital=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_capital"?num(l.credit)-num(l.debit):0),0),0);
+ const ownerDrawings=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_drawings"?num(l.debit)-num(l.credit):0),0),0);
+ const retainedEquity=equity-ownerCapital+ownerDrawings;
  const currentLiabilities=supplierPayable+otherPayable+taxPayable+loanPayable+customerDeposits+customerRefundPayable;
  const currentAssets=cashTotal+stock+receivables;
  const working=currentAssets-currentLiabilities;
@@ -81,7 +84,8 @@ function metrics(){
  const grossMargin=sales>0?gross/sales*100:null,netMargin=sales>0?net/sales*100:null;
  const monthAgo=new Date();monthAgo.setDate(monthAgo.getDate()-30);
  const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
- const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;\n const recentCogs=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);\n const stockCover=recentCogs>0?stock/(recentCogs/30):null;
+ const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;\n const recentCogs=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
+ const stockCover=recentCogs>0?stock/(recentCogs/30):null;
  const now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),cashCodes=new Set(Object.keys(CASH));
  const cashFlow=transactions.filter(t=>{const d=dateOf(t.effectiveDate);return t.type!=="transfer"&&d&&d>=monthStart;}).reduce((a,t)=>{(t.lines||[]).forEach(l=>{if(cashCodes.has(l.account)){a.in+=num(l.debit);a.out+=num(l.credit);}});return a;},{in:0,out:0});
  const ageBuckets=()=>({current:0,days31:0,days61:0});
