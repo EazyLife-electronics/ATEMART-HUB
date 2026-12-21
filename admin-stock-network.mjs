@@ -52,7 +52,8 @@ function render(){
   return '<div class="card"><div class="item"><strong>'+esc(t.type==="recall"?t.fromName:(t.toName||locationName(t.toUid)))+'</strong><span class="bdg '+(t.status==="in_transit"?"warn":"ok")+'">'+esc(t.status.replace("_"," "))+'</span></div><p class="mut">'+esc(t.requestNote||"Stock replenishment request")+' · '+esc(t.id)+'</p>'+lines+'<div class="acts">'+actions+'</div></div>';
  }).join("")||'<p class="mut">No outstanding stock requests or transfers.</p></div>'+
  '<div class="card"><h2 style="margin-top:0">Start an admin stock issue</h2><form id="snIssue"><div class="two"><div><label>Salesperson</label><select id="snPerson" required><option value="">Choose salesperson</option>'+activeStaff.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("")+'</select></div><div><label>Product</label><select id="snProduct" required><option value="">Choose product</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+esc(p.unit||"unit")+')</option>').join("")+'</select></div></div><label>Quantity</label><input id="snQty" type="number" min="1" step="1" required><label>Reason / reference</label><input id="snReason" maxlength="160" placeholder="Replenishment, market deployment…"><button type="submit">Create approved issue</button></form></div>';
- panel.querySelector("#snIssue").onsubmit=createAdminIssue;
+ const issueForm=panel.querySelector("#snIssue");
+ if(issueForm)issueForm.onsubmit=createAdminIssue;else console.error("ÀtẹMart stock issue form is missing after panel render.");
  panel.querySelectorAll("[data-approve]").forEach(b=>b.onclick=()=>setTransferStatus(b.dataset.approve,"approved"));
  panel.querySelectorAll("[data-reject]").forEach(b=>b.onclick=()=>setTransferStatus(b.dataset.reject,"rejected"));
  panel.querySelectorAll("[data-dispatch]").forEach(b=>b.onclick=()=>dispatchTransfer(b.dataset.dispatch));

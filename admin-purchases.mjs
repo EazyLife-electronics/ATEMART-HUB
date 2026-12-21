@@ -22,8 +22,8 @@ function render() {
     '<div class="card"><h2 style="margin-top:0">Suppliers</h2><form id="supplierForm"><label>Supplier / business name</label><input id="supplierName" required maxlength="120" placeholder="Supplier name"><div class="two"><div><label>Phone</label><input id="supplierPhone" maxlength="30" placeholder="Phone number"></div><div><label>Location</label><input id="supplierLocation" maxlength="160" placeholder="Market / address"></div></div><label>Notes</label><input id="supplierNotes" maxlength="300" placeholder="Products supplied, contact person…"><button type="submit">Add supplier</button></form><div id="supplierList" style="margin-top:12px"></div></div>' +
     '<div class="card"><h2 style="margin-top:0">Purchase history</h2><div id="purchaseList"></div></div>';
   $("purchaseQty").addEventListener("input",total); $("purchaseCost").addEventListener("input",total); $("purchasePaid").addEventListener("input",e=>{e.target.dataset.manual="1";});
-  $("purchaseForm").onsubmit=receivePurchase;
-  $("supplierForm").onsubmit=addSupplier;
+  $("purchaseForm")?.addEventListener("submit",receivePurchase);
+  $("supplierForm")?.addEventListener("submit",addSupplier);
   $("supplierList").innerHTML=suppliers.map(s=>'<div class="mq"><strong>'+esc(s.name)+'</strong><span class="mut">'+esc(s.phone||"")+'</span><span class="mut">'+esc(s.location||"")+'</span></div>').join("")||'<p class="mut">No suppliers added yet.</p>';
   $("purchaseList").innerHTML=purchases.slice(0,30).map(p=>'<div class="mq"><strong>'+esc(p.productName||"Product")+'</strong><span>'+Number(p.quantity||0)+' '+esc(p.unit||"")+'</span><span class="mut">'+esc(p.supplierName||"Supplier")+' · total '+money(p.totalCost)+'</span><span class="mut">Paid '+money(p.paidAmount)+' · outstanding '+money(p.balance)+' · '+esc(p.paymentStatus||"opening balance")+'</span><span class="mut">'+esc(p.reference||"")+'</span></div>').join("")||'<p class="mut">No purchases recorded yet.</p>';
 }
