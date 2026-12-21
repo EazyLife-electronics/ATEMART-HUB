@@ -52,8 +52,9 @@ async function receivePurchase(e){
       if(!supplierSnap.exists()||supplierSnap.data().active===false)throw new Error("Supplier is no longer active.");
       if(!productSnap.exists())throw new Error("Product no longer exists.");
       const old=invSnap.exists()?invSnap.data():{}, before=Math.max(0,Number(old.quantityOnHand)||0), after=before+qty;
+      const previousCost=Math.max(0,Number(old.costPrice)||0),averageCost=before>0&&previousCost>0?((before*previousCost)+(qty*unitCost))/after:unitCost;
       const latestProduct=productSnap.data();
-      tx.set(inventoryRef,{productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantityOnHand:after,reorderLevel:old.reorderLevel==null?2:Math.max(0,Number(old.reorderLevel)||0),costPrice:unitCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(inventoryRef,{productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantityOnHand:after,reorderLevel:old.reorderLevel==null?2:Math.max(0,Number(old.reorderLevel)||0),costPrice:averageCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       const totalCost=qty*unitCost, balance=Math.max(0,totalCost-paidAmount), cashAccount=paymentMethod==="bank_transfer"?"bank":paymentMethod==="pos"?"pos_clearing":paymentMethod==="cash"?"cash_on_hand":"other_cash";
       tx.set(purchaseRef,{supplierId,supplierName:supplier.name,productId,productName:latestProduct.name||product.name,unit:latestProduct.unit||product.unit||"unit",quantity:qty,unitCost,totalCost,paidAmount,balance,paymentStatus:balance<=0?"paid":paidAmount>0?"partial":"credit",paymentMethod,reference,notes,status:"received",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
       const financeLines=[{account:"inventory_asset",debit:totalCost,credit:0}];if(paidAmount>0)financeLines.push({account:cashAccount,debit:0,credit:paidAmount});if(balance>0)financeLines.push({account:"supplier_payable",debit:0,credit:balance});
