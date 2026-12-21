@@ -40,7 +40,7 @@ async function verify(id){
   if(!os.exists())throw new Error("Linked order no longer exists.");
   const o=os.data();if(o.salesmanId!==c.staffUid)throw new Error("The order is not assigned to this salesperson.");
   if(!["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase()))throw new Error("Only approved orders can receive verified payments.");
-  const amount=Number(c.amount)||0,paid=o.paymentTotal==null?legacyPaid:Math.max(0,Number(o.paymentTotal)||0),refunded=o.paymentTotal==null?legacyRefunded:0,due=Math.max(0,Number(o.total||0)-Math.max(0,paid-refunded));
+  const amount=Number(c.amount)||0,paid=o.paymentTotal==null?legacyPaid:Math.max(0,Number(o.paymentTotal)||0),refunded=legacyRefunded,due=Math.max(0,Number(o.total||0)-Math.max(0,paid-refunded));
   if(amount<=0||amount>due+.001)throw new Error("The amount now exceeds the order's outstanding balance. Review the order before proceeding.");
   if(!fs.exists())throw new Error("Establish the finance opening position before verifying collections.");
   const payRef=doc(collection(db,"orders",c.orderId,"payments")),journalRef=doc(collection(db,"financeTransactions"));
