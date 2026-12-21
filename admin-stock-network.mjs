@@ -102,10 +102,10 @@ async function receiveIssue(id){
    const changes=[];
    for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
    for(const c of changes){
-    const line=c.line,before=num(c.v.quantityOnHand),qty=num(line.qty);
-    tx.set(c.ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:before+qty,costPrice:num(line.unitCost),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});
+    const line=c.line,before=num(c.v.quantityOnHand),qty=num(line.qty),incomingCost=num(line.unitCost),oldCost=num(c.v.costPrice),after=before+qty,averageCost=after>0?((before*oldCost)+(qty*incomingCost))/after:incomingCost;
+    tx.set(c.ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:averageCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});
     const m=doc(collection(db,"inventoryMovements"));
-    tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:before+qty,unitCost:num(line.unitCost),totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+    tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:incomingCost,totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
    }
    tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid});
    tx.update(receiptRef,{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
