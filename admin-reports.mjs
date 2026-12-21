@@ -12,7 +12,7 @@ function render(){
  const panel=$("rp");if(!panel)return;
  if(!panel.querySelector("#reportForm")){
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
-  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button><button type="button" class="sec" id="reportPdf">Preview / save PDF</button></div></form></div><div id="reportOutput"></div>';
+  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Cost of goods uses the order’s recorded cost snapshot where available; older orders fall back to current recorded inventory cost.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button><button type="button" class="sec" id="reportPdf">Preview / save PDF</button></div></form></div><div id="reportOutput"></div>';
   $("reportForm").onsubmit=e=>{e.preventDefault();draw();};
   $("reportCsv").onclick=exportCsv;
    $("reportPdf").onclick=exportPdf;
@@ -24,8 +24,8 @@ function getRows(){
  if(!from||!to||from>to)return {error:"Choose a valid date range."};
  const start=new Date(from+"T00:00:00"),end=new Date(to+"T00:00:00");end.setDate(end.getDate()+1);
  const rows=orders.filter(o=>{if(!approved(o))return false;const d=asDate(o.createdAt);return d&&d>=start&&d<end;}).map(o=>{
-  let cogs=0;const productCosts=[];
-  (o.items||[]).forEach(i=>{const id=String(i.id||""),qty=Number(i.qty)||0,cost=Number(inventory.get(id)?.costPrice)||0;cogs+=qty*cost;productCosts.push({id,name:i.name||"Product",qty,sales:Number(i.lineTotal)||qty*(Number(i.price)||0),cogs:qty*cost});});
+  let cogs=0;const productCosts=[],snapshots=Array.isArray(o.inventoryCostSnapshot)?o.inventoryCostSnapshot:[];
+  (o.items||[]).forEach(i=>{const id=String(i.id||""),qty=Number(i.qty)||0,snap=snapshots.find(x=>String(x.productId)===id),cost=snap?Number(snap.unitCost)||0:Number(inventory.get(id)?.costPrice)||0;cogs+=qty*cost;productCosts.push({id,name:i.name||"Product",qty,sales:Number(i.lineTotal)||qty*(Number(i.price)||0),cogs:qty*cost});});
   const revenue=Number(o.total)||0,paid=Math.min(revenue,Math.max(0,Number(o.paymentTotal)||0));
   return {order:o,date:asDate(o.createdAt),revenue,paid,balance:Math.max(0,revenue-paid),cogs,profit:revenue-cogs,productCosts};
  });
@@ -73,7 +73,7 @@ function exportPdf(){
  <div class="cols"><section><h2>Best-selling products</h2><table><thead><tr><th>#</th><th>Product</th><th class="r">Qty</th><th class="r">Sales</th></tr></thead><tbody>${productRows||'<tr><td colspan="4">No sales in this period.</td></tr>'}</tbody></table></section>
  <section><h2>Sales performance by staff / channel</h2><table><thead><tr><th>Salesperson / channel</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Collected</th><th class="r">Customer credit</th></tr></thead><tbody>${staffRows||'<tr><td colspan="5">No sales in this period.</td></tr>'}</tbody></table></section></div>
  <h2>Order-level breakdown</h2><table><thead><tr><th>Order ref</th><th>Date</th><th>Customer</th><th>Salesperson / channel</th><th class="r">Sales</th><th class="r">Collected</th><th class="r">Balance</th><th class="r">Est. COGS</th><th class="r">Est. profit</th></tr></thead><tbody>${orderRows||'<tr><td colspan="9">No approved orders in this period.</td></tr>'}</tbody></table>
- <p class="note">Only confirmed, dispatched and delivered orders are included. Gross profit and cost of goods are estimates based on the latest recorded inventory cost per product; they are not historical purchase-cost valuations. Returned and cancelled orders are excluded.</p>
+ <p class="note">Only confirmed, dispatched and delivered orders are included. Cost of goods uses the inventory cost captured when the order was approved where available. Older orders without a cost snapshot use the latest recorded inventory cost and are estimates. Returned and cancelled orders are excluded.</p>
  <footer class="foot"><span>ÀtẹMart · Shop Smart. Live Better.</span><span>Confidential business report · ${from} to ${to}</span></footer></main></body></html>`;
  previewDialog({title:"Sales report · "+from+" to "+to,html,printLabel:"Print / Save PDF"});
 }
