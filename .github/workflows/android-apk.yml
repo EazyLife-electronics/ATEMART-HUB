@@ -2,7 +2,7 @@ name: Build ÀtẹMart Android APK
 
 on:
   push:
-    branches: [main, feature/atemart-android-wrapper]
+    branches: [main, feature/atemart-android-wrapper, feature/android-seasonal-launcher-v2]
     paths:
       - "app/**"
       - "*.gradle.kts"
