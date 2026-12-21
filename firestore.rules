@@ -322,6 +322,39 @@ service cloud.firestore {
     }
 
     // Private, append-only accounting journal. Posted entries are corrected with new adjusting entries.
+    // Salesperson-submitted customer collections are claims, not payments.
+    // They become accounting entries only after an admin verifies the physical receipt.
+    match /staffCollections/{claimId} {
+      allow get, list: if isAdmin()
+        || (isStaffRole('salesman') && resource.data.staffUid == request.auth.uid);
+      allow create: if isStaffRole('salesman')
+        && request.resource.data.keys().hasOnly(['staffUid','staffName','orderId','orderCode','customerName','amount','method','reference','status','createdAt'])
+        && request.resource.data.staffUid == request.auth.uid
+        && request.resource.data.staffName == get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.name
+        && cleanStr(request.resource.data.orderId, 100)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 1000000000
+        && request.resource.data.method in ['cash','bank_transfer','pos','other']
+        && request.resource.data.reference is string
+        && request.resource.data.reference.size() <= 160
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.salesmanId == request.auth.uid
+        && request.resource.data.orderCode == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.trackingCode
+        && request.resource.data.customerName == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.name
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status in ['confirmed','dispatched','delivered']
+        && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total - get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.get('paymentTotal', 0);
+      allow update, delete: if isAdmin();
+    }
+    match /staffCashBalances/{uid} {
+      allow read, write: if isAdmin();
+    }
+    match /staffRemittances/{remittanceId} {
+      allow read, write: if isAdmin();
+    }
+
     match /financeTransactions/{transactionId} {
       allow read, create: if isAdmin();
       allow update, delete: if false;
