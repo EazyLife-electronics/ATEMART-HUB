@@ -138,7 +138,9 @@ async function saveOpening(e){
 }
 async function saveTransaction(e){
  e.preventDefault();const type=$("fnType").value,description=$("fnDesc").value.trim(),date=$("fnDate").value,reference=$("fnRef").value.trim();
- if(!description||!date){alertDialog("Enter a description and transaction date.");return;}\n if(!opening){alertDialog("Set the opening financial position before recording transactions.");return;}\n if(opening.asOfDate&&date<opening.asOfDate){alertDialog("Transaction date cannot be earlier than the finance opening date. Use an opening balance adjustment if this is a historical item.");return;}
+ if(!description||!date){alertDialog("Enter a description and transaction date.");return;}
+ if(!opening){alertDialog("Set the opening financial position before recording transactions.");return;}
+ if(opening.asOfDate&&date<opening.asOfDate){alertDialog("Transaction date cannot be earlier than the finance opening date. Use an opening balance adjustment if this is a historical item.");return;}
  const d={amount:num($("fnAmount")?.value),cashAccount:$("fnCash")?.value||"cash_on_hand"};
  if(type==="expense"){d.category=$("fnCategory").value;d.paid=$("fnPaid").value==="yes";d.dueDate=$("fnDue").value;d.payee=$("fnPayee").value.trim();}
  if(type==="loan_repayment"){d.principal=num($("fnPrincipal").value);d.interest=num($("fnInterest").value);d.amount=d.principal+d.interest;}
