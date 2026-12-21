@@ -54,7 +54,7 @@ function metrics(){
  const cashTotal=Object.values(cash).reduce((a,b)=>a+b,0);
  const warehouseStockValue=[...inventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
  const salespersonStockValue=[...locationInventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
- const internalTransitStockValue=stockTransfers.filter(t=>t.type==="issue"&&t.status==="in_transit").reduce((s,t)=>s+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);
+ const internalTransitStockValue=stockTransfers.filter(t=>(t.type==="issue"||t.type==="recall")&&t.status==="in_transit").reduce((s,t)=>s+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);
  const supplierTransitStockValue=purchases.filter(p=>p.purchaseType==="supplier_order"&&(p.status==="in_transit"||p.status==="part_received")&&p.ownershipStatus==="on_dispatch").reduce((s,p)=>s+Math.max(0,num(p.quantity)-num(p.quantityReceived))*num(p.unitCost),0);
  const supplierAdvanceAsset=opening?Math.max(0,num(opening.supplierAdvances)+accountNet("supplier_advances")):purchases.filter(p=>p.purchaseType==="supplier_order").reduce((s,p)=>s+Math.max(0,num(p.paidAmount)-num(p.advanceApplied)),0);
  const operationalStock=warehouseStockValue+salespersonStockValue+internalTransitStockValue+supplierTransitStockValue;
