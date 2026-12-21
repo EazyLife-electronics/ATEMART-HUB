@@ -5,7 +5,13 @@ const ref=doc(db,"siteSettings","theme");
 const readTheme=async()=>{const s=await getDoc(ref);return s.exists()?s.data():null;};
 const path=location.pathname.toLowerCase();
 const surface=path.includes("admin")?"admin":path.includes("staff")?"staff":"shop";
-const ctl=initTheme({surface,getSettings:readTheme});
+const ctl=initTheme({
+  surface,
+  getSettings:readTheme,
+  onActiveChange:eventId=>{
+    try { window.AtemartLauncher?.setSeasonalIcon?.(eventId || ""); } catch (_) {}
+  }
+});
 
 // Keep only the appearance control at the end of its existing action group.
 // Leave the page header, storefront search field, and other controls at their

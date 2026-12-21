@@ -2,6 +2,8 @@ package ng.atemart.hub
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -10,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -31,6 +34,41 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var loadingBar: ProgressBar
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+
+    private var currentLauncherAlias: String? = null
+
+    private inner class LauncherBridge {
+        @JavascriptInterface
+        fun setSeasonalIcon(eventId: String?) {
+            val current = webView.url?.let(Uri::parse) ?: return
+            if (current.scheme != "https" || current.host != SITE_HOST) return
+            val alias = when (eventId) {
+                "christmas" -> "Icon_christmas"
+                "newyear" -> "Icon_newyear"
+                "easter" -> "Icon_easter"
+                "ramadan" -> "Icon_ramadan"
+                "eid-fitr" -> "Icon_eid_fitr"
+                "eid-adha" -> "Icon_eid_adha"
+                "islamic-new-year" -> "Icon_islamic_new_year"
+                "mawlid" -> "Icon_mawlid"
+                "independence" -> "Icon_independence"
+                "democracy" -> "Icon_democracy"
+                "workers" -> "Icon_workers"
+                "children" -> "Icon_children"
+                "valentine" -> "Icon_valentine"
+                "womens-day" -> "Icon_womens_day"
+                "mothers-day" -> "Icon_mothers_day"
+                "fathers-day" -> "Icon_fathers_day"
+                "blackfriday" -> "Icon_blackfriday"
+                "halloween" -> "Icon_halloween"
+                "football-ng", "football-world", "matchday" -> "Icon_football_ng"
+                "flash-sale" -> "Icon_flash_sale"
+                else -> "Icon_default"
+            }
+            runOnUiThread { setLauncherAlias(alias) }
+        }
+    }
+
 
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -62,6 +100,7 @@ class MainActivity : ComponentActivity() {
             )
             setBackgroundColor(Color.rgb(251, 250, 246))
             settings.javaScriptEnabled = true
+            addJavascriptInterface(LauncherBridge(), "AtemartLauncher")
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.loadsImagesAutomatically = true
@@ -180,6 +219,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+
+    private fun setLauncherAlias(alias: String) {
+        if (currentLauncherAlias == alias) return
+        try {
+            val target = ComponentName(this, packageName + "." + alias)
+            packageManager.setComponentEnabledSetting(
+                target,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            val all = listOf(
+                "Icon_default", "Icon_blackfriday", "Icon_children", "Icon_christmas",
+                "Icon_democracy", "Icon_easter", "Icon_eid_adha", "Icon_eid_fitr",
+                "Icon_fathers_day", "Icon_flash_sale", "Icon_football_ng", "Icon_halloween",
+                "Icon_independence", "Icon_islamic_new_year", "Icon_mawlid",
+                "Icon_mothers_day", "Icon_newyear", "Icon_ramadan", "Icon_valentine",
+                "Icon_womens_day", "Icon_workers"
+            )
+            all.filter { it != alias }.forEach { name ->
+                packageManager.setComponentEnabledSetting(
+                    ComponentName(this, packageName + "." + name),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+            currentLauncherAlias = alias
+        } catch (_: Exception) {
+            // Keep the current launcher entry if a device launcher rejects a component update.
+        }
     }
 
     private fun openExternal(uri: Uri) {
