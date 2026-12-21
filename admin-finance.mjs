@@ -65,7 +65,8 @@ function metrics(){
  const loanPayable=liabilityBalance("loan_payable",num(opening?.loanPayable));
  const otherPayable=liabilityBalance("other_payable",num(opening?.otherPayable));
  const taxPayable=liabilityBalance("tax_payable",num(opening?.taxPayable));
- const liabilities=supplierPayable+loanPayable+otherPayable+taxPayable;
+ const customerDeposits=liabilityBalance("customer_deposits",num(opening?.customerDeposits));
+ const liabilities=supplierPayable+loanPayable+otherPayable+taxPayable+customerDeposits;
  const fixedAssets=Math.max(0,num(opening?.fixedAssets)+accountNet("fixed_assets"));
  const otherAssets=Math.max(0,num(opening?.otherAssets)+accountNet("other_assets"));
  const assets=cashTotal+stock+receivables+fixedAssets+otherAssets;
@@ -159,7 +160,8 @@ async function saveTransaction(e){
  if(type==="liability_payment"&&d.liabilityAccount==="supplier_payable"&&d.amount>metrics().supplierPayable){alertDialog("The payment exceeds the recorded supplier balance.");return;}
  if(type==="loan_repayment"&&d.principal>metrics().loanPayable){alertDialog("The principal repayment exceeds the recorded outstanding loan balance.");return;}
  if(type==="liability_payment"&&d.liabilityAccount==="other_payable"&&d.amount>metrics().otherPayable){alertDialog("The payment exceeds the recorded other-liability balance.");return;}
- if(type==="liability_payment"&&d.liabilityAccount==="tax_payable"&&d.amount>metrics().taxPayable){alertDialog("The payment exceeds the recorded tax liability.");return;}\n if(type==="liability_payment"&&d.liabilityAccount==="customer_deposits"&&d.amount>metrics().customerDeposits){alertDialog("The refund exceeds recorded customer deposits.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="tax_payable"&&d.amount>metrics().taxPayable){alertDialog("The payment exceeds the recorded tax liability.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="customer_deposits"&&d.amount>metrics().customerDeposits){alertDialog("The refund exceeds recorded customer deposits.");return;}
  const btn=$("fnSave");btn.disabled=true;btn.textContent="Saving…";
  try{
   const ref=doc(collection(db,"financeTransactions"));
