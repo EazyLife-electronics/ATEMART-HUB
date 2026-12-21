@@ -84,7 +84,7 @@ function metrics(){
  const ownerDrawings=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_drawings"?num(l.debit)-num(l.credit):0),0),0);
  const retainedEquity=equity-ownerCapital+ownerDrawings;
  const currentLiabilities=supplierPayable+otherPayable+taxPayable+loanPayable+customerDeposits+customerRefundPayable;
- const currentAssets=cashTotal+stock+supplierAdvanceAsset+receivables;
+ const currentAssets=cashTotal+staffCashCustody+stock+supplierAdvanceAsset+receivables;
  const working=currentAssets-currentLiabilities;
  const currentRatio=currentLiabilities>0?currentAssets/currentLiabilities:null;
  const quickRatio=currentLiabilities>0?(cashTotal+receivables)/currentLiabilities:null;
