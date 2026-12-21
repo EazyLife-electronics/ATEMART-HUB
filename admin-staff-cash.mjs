@@ -49,7 +49,7 @@ async function reject(id){
 }
 async function remit(e){
  e.preventDefault();const uid=$("staffRemitPerson").value,amount=Math.round(Number($("staffRemitAmount").value)*100)/100,account=$("staffRemitAccount").value,reference=$("staffRemitReference").value.trim();
- if(!uid||!Number.isFinite(amount)||amount<=0){alertDialog("Choose a salesperson and enter a valid remittance amount.");return;}
+ if(!uid||!Number.isFinite(amount)||amount<=0||!Object.prototype.hasOwnProperty.call(CASH,account)){alertDialog("Choose a salesperson, a valid receiving account and a positive remittance amount.");return;}
  const row=balances.find(x=>x.staffUid===uid);if(!row||amount>Number(row.balance)+.01){alertDialog("Remittance exceeds verified cash currently held by this salesperson.");return;}
  if(!await confirmDialog({title:"Record staff remittance?",text:"Confirm that "+money(amount)+" from "+(row.staffName||"this salesperson")+" has physically reached the selected business account. This will reduce staff cash custody.",ok:"Confirm remittance"}))return;
  const btn=$("staffRemitSave");btn.disabled=true;
