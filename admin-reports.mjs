@@ -53,7 +53,7 @@ function exportPdf(){
  const products=new Map(),staff=new Map();
  rows.forEach(x=>{
   x.productCosts.forEach(p=>{const r=products.get(p.id)||{name:p.name,qty:0,sales:0};r.qty+=p.qty;r.sales+=p.sales;products.set(p.id,r);});
-  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0};r.orders++;r.sales+=x.revenue;staff.set(key,r);
+  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0,collected:0,credit:0};r.orders++;r.sales+=x.revenue;r.collected+=x.paid;r.credit+=x.balance;staff.set(key,r);
  });
  const top=[...products.values()].sort((a,b)=>b.sales-a.sales).slice(0,12),sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
  const cash=n=>"NGN "+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
