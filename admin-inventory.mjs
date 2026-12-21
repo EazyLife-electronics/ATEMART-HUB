@@ -113,21 +113,22 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     }
     const deduct=["confirmed","dispatched","delivered"].includes(next) && !["confirmed","dispatched","delivered"].includes(oldStatus) && order.inventoryApplied!==true;
     const restore=["cancelled","returned"].includes(next) && order.inventoryApplied===true && order.inventoryReturned!==true;
+    const stockOwnerUid=String(order.salesmanId||order.createdByUid||""),sourceIsSalesman=!!stockOwnerUid;
     const changes=[];
     if(deduct||restore){
       for(const [id,qty] of grouped){
-        const ref=doc(db,"inventory",id), snap=await tx.get(ref), data=snap.exists()?snap.data():{};
+        const locationId=sourceIsSalesman?stockOwnerUid:"warehouse",ref=doc(db,sourceIsSalesman?"locationInventory":"inventory",sourceIsSalesman?stockOwnerUid+"_"+id:id), snap=await tx.get(ref), data=snap.exists()?snap.data():{};
         const before=number(data.quantityOnHand), delta=deduct?-qty:qty, after=before+delta;
         if(after<0)throw new Error("Insufficient stock for "+(items.find(i=>i.id===id)?.name||id)+". Available: "+before+", required: "+qty+". No stock or order status was changed.");
         const currentUnitCost=number(data.costPrice),snapshotCost=restore&&Array.isArray(order.inventoryCostSnapshot)?order.inventoryCostSnapshot.find(x=>String(x.productId)===id):null,unitCost=snapshotCost?number(snapshotCost.unitCost):currentUnitCost,costTotal=qty*unitCost,newCostPrice=restore&&after>0?((before*currentUnitCost)+costTotal)/after:currentUnitCost;
-        changes.push({id,ref,data,before,delta,after,qty,unitCost,costTotal,newCostPrice});
+        changes.push({id,ref,data,before,delta,after,qty,unitCost,costTotal,newCostPrice,locationId});
       }
     }
     for(const c of changes){
       const p=products.find(x=>x.id===c.id);
-      tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:c.data.reorderLevel==null?2:number(c.data.reorderLevel),costPrice:c.newCostPrice,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(c.ref,{...(sourceIsSalesman?{locationId:c.locationId,ownerUid:stockOwnerUid}:{productId:c.id}),productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:c.data.reorderLevel==null?2:number(c.data.reorderLevel),costPrice:c.newCostPrice,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       const movement=doc(collection(db,"inventoryMovements"));
-      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,unitCost:c.unitCost,totalCost:c.costTotal,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,unitCost:c.unitCost,totalCost:c.costTotal,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,locationId:c.locationId,salesmanId:sourceIsSalesman?stockOwnerUid:"",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     }
     const saleRecognition=oldStatus==="new"&&["confirmed","dispatched","delivered"].includes(next);
     const saleCost=deduct?changes.reduce((sum,c)=>sum+c.costTotal,0):number(order.inventoryCostTotal);
