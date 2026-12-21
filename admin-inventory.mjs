@@ -88,7 +88,7 @@ async function adjust(id,direction) {
   } catch(e) { alertDialog(e.message||"Could not update stock."); }
 }
 export async function updateOrderStatusWithInventory(orderId,newStatus) {
-  const orderRef=doc(db,"orders",orderId), trackingRef=doc(db,"orderTracking",orderId);
+  const orderRef=doc(db,"orders",orderId), trackingRef=doc(db,"orderTracking",orderId), financeRef=doc(collection(db,"financeTransactions"));
   await runTransaction(db,async tx=>{
     const orderSnap=await tx.get(orderRef);
     if(!orderSnap.exists())throw new Error("Order no longer exists.");
@@ -124,6 +124,8 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
       const movement=doc(collection(db,"inventoryMovements"));
       tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     }
+    const depositTotal=oldStatus==="new"&&["confirmed","dispatched","delivered"].includes(next)?number(order.customerDepositTotal):0;
+    if(depositTotal>0)tx.set(financeRef,{type:"customer_deposit_release",description:"Apply customer advance · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:depositTotal,lines:[{account:"customer_deposits",debit:depositTotal,credit:0},{account:"sales_revenue",debit:0,credit:depositTotal}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
     tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp()}:{}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
     tx.update(trackingRef,{status:next});
   });
