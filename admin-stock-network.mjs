@@ -104,7 +104,7 @@ async function receiveIssue(id){
    const changes=[];
    for(const line of counted){if(num(line.qty)<=0)continue;const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
    for(const c of changes){
-    const line=c.line,before=num(c.v.quantityOnHand),qty=num(line.qty),incomingCost=num(line.unitCost),oldCost=num(c.v.costPrice),after=before+qty,averageCost=after>0?((before*oldCost)+(qty*incomingCost))/after:incomingCost;
+    const line=c.line,dispatched=planned.get(line.productId),before=num(c.v.quantityOnHand),qty=num(line.qty),incomingCost=num(dispatched.unitCost),oldCost=num(c.v.costPrice),after=before+qty,averageCost=after>0?((before*oldCost)+(qty*incomingCost))/after:incomingCost;
     tx.set(c.ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:averageCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});
     const m=doc(collection(db,"inventoryMovements"));
     tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:incomingCost,totalCost:qty*incomingCost,reason:"Salesperson confirmed actual quantity received",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
@@ -137,19 +137,27 @@ async function dispatchRecall(id){
  });
 }
 async function receiveRecall(id){
+ const transfer=transfers.find(x=>x.id===id);if(!transfer||transfer.status!=="in_transit"||transfer.type!=="recall")return;
+ const counted=[];
+ for(const line of transfer.items||[]){const result=await formDialog({title:"Count returned · "+(line.productName||"Product"),fields:[{name:"qty",label:"Actual quantity returned (sent "+Number(line.qty)+")",type:"number",min:0,max:Number(line.qty),step:1,required:true}],ok:"Save count"});if(!result)return;const qty=Number(result.qty);if(!Number.isInteger(qty)||qty<0||qty>Number(line.qty)){alertDialog("Enter a whole-number quantity between zero and the dispatched quantity.");return;}counted.push({...line,qty});}
+ if(!await confirmDialog({title:"Confirm warehouse receipt?",text:"Only the counted quantities will be returned to warehouse stock. Any shortage will be recorded for investigation.",ok:"Confirm receipt"}))return;
  try{
   await runTransaction(db,async tx=>{
    const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);
    if(!snap.exists()||snap.data().status!=="in_transit"||snap.data().type!=="recall")throw new Error("Recall is not awaiting warehouse receipt.");
-   const t=snap.data(),changes=[];
-   for(const line of t.items||[]){const ref=doc(db,"inventory",line.productId),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
+   const t=snap.data(),planned=new Map((t.items||[]).map(x=>[x.productId,x]));
+   if(counted.length!==planned.size||counted.some(x=>!planned.has(x.productId)||!Number.isInteger(Number(x.qty))||Number(x.qty)<0||Number(x.qty)>num(planned.get(x.productId).qty)))throw new Error("Returned counts do not match the dispatched products or quantities.");
+   const changes=[];
+   for(const line of counted){if(num(line.qty)<=0)continue;const ref=doc(db,"inventory",line.productId),ss=await tx.get(ref);changes.push({line,planned:planned.get(line.productId),ref,v:ss.exists()?ss.data():{}});}
    for(const c of changes){
-    const line=c.line,v=c.v,before=num(v.quantityOnHand),qty=num(line.qty),cost=num(line.unitCost),after=before+qty,oldCost=num(v.costPrice),avg=after>0?((before*oldCost)+(qty*cost))/after:cost;
+    const line=c.line,v=c.v,before=num(v.quantityOnHand),qty=num(line.qty),cost=num(c.planned.unitCost),after=before+qty,oldCost=num(v.costPrice),avg=after>0?((before*oldCost)+(qty*cost))/after:cost;
     tx.set(c.ref,{productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:avg,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
     const m=doc(collection(db,"inventoryMovements"));
     tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"warehouse_recall_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:cost,totalCost:qty*cost,reason:"Recalled stock received at warehouse",transferId:id,locationId:"warehouse",fromLocationId:t.fromLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
    }
-   tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid});
+   const discrepancy=counted.filter(x=>num(x.qty)<num(planned.get(x.productId).qty)).map(x=>({productId:x.productId,productName:x.productName,expected:num(planned.get(x.productId).qty),received:num(x.qty),short:num(planned.get(x.productId).qty)-num(x.qty)}));
+   for(const d of discrepancy){const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:d.productId,productName:d.productName,type:"warehouse_recall_shortage",quantity:0,expectedQty:d.expected,receivedQty:d.received,shortQty:d.short,reason:"Short recall receipt recorded; only counted units returned to warehouse",transferId:id,locationId:"warehouse",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});}
+   tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid,receivedItems:counted,receiptDiscrepancy:discrepancy});
   });toast("Recalled stock returned to warehouse.");
  }catch(e){alertDialog(e.message||"Could not receive recalled stock.");}
 }
