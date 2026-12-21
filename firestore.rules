@@ -263,7 +263,15 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
     match /inventoryMovements/{movementId} {
-      allow read, write: if isAdmin();
+      // Admins retain full ledger access. Salespeople can read only movements
+      // associated with their own stock location, including legacy records.
+      allow read: if isAdmin() || (isStaffRole('salesman')
+        && (resource.data.get('ownerUid', null) == request.auth.uid
+          || resource.data.get('salesmanId', null) == request.auth.uid
+          || resource.data.get('locationId', null) == request.auth.uid
+          || resource.data.get('toLocationId', null) == request.auth.uid
+          || resource.data.get('fromLocationId', null) == request.auth.uid));
+      allow create, update, delete: if isAdmin();
     }
 
     // Salesperson stock is a separately accountable holding location. Staff can
