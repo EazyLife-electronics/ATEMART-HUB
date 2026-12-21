@@ -27,12 +27,13 @@ async function recordPayment(id,payment){
  if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a payment amount greater than zero.");
  if(!Object.prototype.hasOwnProperty.call(METHODS,method))throw new Error("Choose a valid payment method.");
  const user=auth.currentUser;if(!user)throw new Error("Admin session expired. Sign in again.");
- const orderRef=doc(db,"orders",id),paymentRef=doc(collection(db,"orders",id,"payments"));
+ const orderRef=doc(db,"orders",id),paymentRef=doc(collection(db,"orders",id,"payments")),financeRef=doc(collection(db,"financeTransactions"));
  // Firestore transactions support document reads, not query reads. Load legacy
  // payment entries first; the order document remains the transaction lock.
  const legacyPayments=await paymentsFor(id);
  await runTransaction(db,async tx=>{
   const orderSnap=await tx.get(orderRef);if(!orderSnap.exists())throw new Error("Order no longer exists.");
+  const openingSnap=await tx.get(doc(db,"financeSettings","openingBalances"));
   const order=orderSnap.data();if(CLOSED.has(String(order.status||"").toLowerCase()))throw new Error("Payment collection is closed for this order.");
   const prior=summary(order,legacyPayments);
   const paidBefore=order.paymentTotal==null?prior.paid:Math.max(0,Number(order.paymentTotal)||0);
@@ -40,7 +41,12 @@ async function recordPayment(id,payment){
   if(amount>balanceBefore)throw new Error("Payment exceeds the outstanding balance of "+money(balanceBefore)+".");
   const paidTotal=paidBefore+amount, netPaid=Math.max(0,paidTotal-prior.refunded), balance=Math.max(0,prior.total-netPaid);
   tx.set(paymentRef,{amount,method,reference:String(payment.reference||"").trim(),note:String(payment.note||"").trim(),receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:user.uid,recordedByEmail:user.email||""});
-  tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",paymentUpdatedAt:serverTimestamp()});
+  const cashAccount=method==="bank_transfer"?"bank":method==="pos"||method==="card"?"pos_clearing":method==="cash"?"cash_on_hand":"other_cash";
+  const isApproved=["confirmed","dispatched","delivered"].includes(String(order.status||"").toLowerCase());
+  const creditAccount=isApproved?"accounts_receivable":"customer_deposits";
+  const depositTotal=isApproved?Math.max(0,Number(order.customerDepositTotal)||0):Math.max(0,Number(order.customerDepositTotal)||0)+amount;
+  if(openingSnap.exists())tx.set(financeRef,{type:isApproved?"customer_receipt":"customer_deposit",description:(isApproved?"Customer payment · ":"Customer advance · ")+(order.trackingCode||id),reference:String(payment.reference||"").trim(),orderId:id,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:creditAccount,debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:user.uid});
+  tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",...(isApproved?{}:{customerDepositTotal:depositTotal}),paymentUpdatedAt:serverTimestamp()});
  });
 }
 async function enhance(card){

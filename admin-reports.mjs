@@ -12,7 +12,7 @@ function render(){
  const panel=$("rp");if(!panel)return;
  if(!panel.querySelector("#reportForm")){
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
-  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Gross profit is an estimate using the latest recorded inventory cost per product.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button><button type="button" class="sec" id="reportPdf">Preview / save PDF</button></div></form></div><div id="reportOutput"></div>';
+  panel.innerHTML='<div class="card"><h2 style="margin-top:0">Sales &amp; profit report</h2><p class="mut">Reports count confirmed, out-for-delivery and delivered orders only. Cost of goods uses the order’s recorded cost snapshot where available; older orders fall back to current recorded inventory cost.</p><form id="reportForm"><div class="two"><div><label>From</label><input id="reportFrom" type="date" value="'+localDate(first)+'" required></div><div><label>To</label><input id="reportTo" type="date" value="'+localDate(now)+'" required></div></div><div class="acts"><button type="submit">Generate report</button><button type="button" class="sec" id="reportCsv">Export CSV</button><button type="button" class="sec" id="reportPdf">Preview / save PDF</button></div></form></div><div id="reportOutput"></div>';
   $("reportForm").onsubmit=e=>{e.preventDefault();draw();};
   $("reportCsv").onclick=exportCsv;
    $("reportPdf").onclick=exportPdf;
@@ -24,8 +24,8 @@ function getRows(){
  if(!from||!to||from>to)return {error:"Choose a valid date range."};
  const start=new Date(from+"T00:00:00"),end=new Date(to+"T00:00:00");end.setDate(end.getDate()+1);
  const rows=orders.filter(o=>{if(!approved(o))return false;const d=asDate(o.createdAt);return d&&d>=start&&d<end;}).map(o=>{
-  let cogs=0;const productCosts=[];
-  (o.items||[]).forEach(i=>{const id=String(i.id||""),qty=Number(i.qty)||0,cost=Number(inventory.get(id)?.costPrice)||0;cogs+=qty*cost;productCosts.push({id,name:i.name||"Product",qty,sales:Number(i.lineTotal)||qty*(Number(i.price)||0),cogs:qty*cost});});
+  let cogs=0;const productCosts=[],snapshots=Array.isArray(o.inventoryCostSnapshot)?o.inventoryCostSnapshot:[];
+  (o.items||[]).forEach(i=>{const id=String(i.id||""),qty=Number(i.qty)||0,snap=snapshots.find(x=>String(x.productId)===id),cost=snap?Number(snap.unitCost)||0:Number(inventory.get(id)?.costPrice)||0;cogs+=qty*cost;productCosts.push({id,name:i.name||"Product",qty,sales:Number(i.lineTotal)||qty*(Number(i.price)||0),cogs:qty*cost});});
   const revenue=Number(o.total)||0,paid=Math.min(revenue,Math.max(0,Number(o.paymentTotal)||0));
   return {order:o,date:asDate(o.createdAt),revenue,paid,balance:Math.max(0,revenue-paid),cogs,profit:revenue-cogs,productCosts};
  });
@@ -38,12 +38,12 @@ function draw(){
  const products=new Map(),staff=new Map();
  rows.forEach(x=>{
   x.productCosts.forEach(p=>{const r=products.get(p.id)||{name:p.name,qty:0,sales:0};r.qty+=p.qty;r.sales+=p.sales;products.set(p.id,r);});
-  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0};r.orders++;r.sales+=x.revenue;staff.set(key,r);
+  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0,collected:0,credit:0};r.orders++;r.sales+=x.revenue;r.collected+=x.paid;r.credit+=x.balance;staff.set(key,r);
  });
  const top=[...products.values()].sort((a,b)=>b.sales-a.sales).slice(0,10),sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
  out.innerHTML='<div class="two"><div class="card"><div class="mut">Sales</div><h2>'+money(rev)+'</h2></div><div class="card"><div class="mut">Collected</div><h2>'+money(paid)+'</h2></div><div class="card"><div class="mut">Receivables</div><h2>'+money(balance)+'</h2></div><div class="card"><div class="mut">Estimated cost of goods</div><h2>'+money(cogs)+'</h2></div><div class="card"><div class="mut">Estimated gross profit</div><h2>'+money(profit)+'</h2></div><div class="card"><div class="mut">Approved orders</div><h2>'+rows.length+'</h2></div></div>'+
  '<div class="card"><h2 style="margin-top:0">Best-selling products</h2>'+top.map((x,i)=>'<div class="mq"><strong>'+(i+1)+'. '+esc(x.name)+'</strong><span>'+x.qty+' units</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
- '<div class="card"><h2 style="margin-top:0">Sales performance</h2>'+sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' orders</span><span class="mut">'+money(x.sales)+'</span></div>').join("")+'</div>'+
+ '<div class="card"><h2 style="margin-top:0">Sales performance</h2>'+sellers.map(x=>'<div class="mq"><strong>'+esc(x.name)+'</strong><span>'+x.orders+' orders</span><span>Sales '+money(x.sales)+'</span><span>Collected '+money(x.collected)+'</span><span class="mut">Customer credit '+money(x.credit)+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Order breakdown</h2>'+rows.map(x=>'<div class="mq"><strong>'+esc(x.order.trackingCode||x.order.id)+'</strong><span>'+esc(x.order.name||"Customer")+'</span><span>'+money(x.revenue)+'</span><span class="mut">COGS '+money(x.cogs)+' · Profit '+money(x.profit)+'</span></div>').join("")+'</div>';
 }
 function exportPdf(){
@@ -53,13 +53,13 @@ function exportPdf(){
  const products=new Map(),staff=new Map();
  rows.forEach(x=>{
   x.productCosts.forEach(p=>{const r=products.get(p.id)||{name:p.name,qty:0,sales:0};r.qty+=p.qty;r.sales+=p.sales;products.set(p.id,r);});
-  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0};r.orders++;r.sales+=x.revenue;staff.set(key,r);
+  const key=x.order.salesmanId||"direct",name=x.order.salesmanName||(x.order.createdByUid?"Staff sale":"Online / direct"),r=staff.get(key)||{name,orders:0,sales:0,collected:0,credit:0};r.orders++;r.sales+=x.revenue;r.collected+=x.paid;r.credit+=x.balance;staff.set(key,r);
  });
  const top=[...products.values()].sort((a,b)=>b.sales-a.sales).slice(0,12),sellers=[...staff.values()].sort((a,b)=>b.sales-a.sales);
  const cash=n=>"NGN "+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
  const cell=s=>esc(s==null?"":s);
  const productRows=top.map((x,i)=>`<tr><td>${i+1}</td><td>${cell(x.name)}</td><td class="r">${x.qty.toLocaleString("en-NG")}</td><td class="r">${cash(x.sales)}</td></tr>`).join("");
- const staffRows=sellers.map(x=>`<tr><td>${cell(x.name)}</td><td class="r">${x.orders}</td><td class="r">${cash(x.sales)}</td></tr>`).join("");
+ const staffRows=sellers.map(x=>`<tr><td>${cell(x.name)}</td><td class="r">${x.orders}</td><td class="r">${cash(x.sales)}</td><td class="r">${cash(x.collected)}</td><td class="r">${cash(x.credit)}</td></tr>`).join("");
  const orderRows=rows.map(x=>`<tr><td>${cell(x.order.trackingCode||x.order.id)}</td><td>${x.date.toLocaleDateString("en-NG")}</td><td>${cell(x.order.name||"Customer")}</td><td>${cell(x.order.salesmanName||"Online / direct")}</td><td class="r">${cash(x.revenue)}</td><td class="r">${cash(x.paid)}</td><td class="r">${cash(x.balance)}</td><td class="r">${cash(x.cogs)}</td><td class="r">${cash(x.profit)}</td></tr>`).join("");
  const html=`<!doctype html><html><head><meta charset="utf-8"><title>ÀtẹMart sales report</title><style>
  *{box-sizing:border-box}body{font:11px/1.4 Arial,sans-serif;color:#1d2b21;margin:0}.page{padding:22px 26px;max-width:1200px;margin:auto}
@@ -71,9 +71,9 @@ function exportPdf(){
  </style></head><body><main class="page"><header><div><h1>ÀtẹMart</h1><div class="sub">SALES &amp; PROFIT PERFORMANCE REPORT</div></div><div class="meta"><b>Reporting period</b><br>${from} to ${to}<br>Generated ${new Date().toLocaleString("en-NG")}</div></header>
  <section class="kpis"><div class="kpi"><span>Sales</span><strong>${cash(rev)}</strong></div><div class="kpi"><span>Collected</span><strong>${cash(paid)}</strong></div><div class="kpi"><span>Receivables</span><strong>${cash(balance)}</strong></div><div class="kpi"><span>Estimated COGS</span><strong>${cash(cogs)}</strong></div><div class="kpi"><span>Estimated gross profit</span><strong>${cash(profit)}</strong></div><div class="kpi"><span>Approved orders</span><strong>${rows.length}</strong></div></section>
  <div class="cols"><section><h2>Best-selling products</h2><table><thead><tr><th>#</th><th>Product</th><th class="r">Qty</th><th class="r">Sales</th></tr></thead><tbody>${productRows||'<tr><td colspan="4">No sales in this period.</td></tr>'}</tbody></table></section>
- <section><h2>Sales performance by staff / channel</h2><table><thead><tr><th>Salesperson / channel</th><th class="r">Orders</th><th class="r">Sales</th></tr></thead><tbody>${staffRows||'<tr><td colspan="3">No sales in this period.</td></tr>'}</tbody></table></section></div>
+ <section><h2>Sales performance by staff / channel</h2><table><thead><tr><th>Salesperson / channel</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Collected</th><th class="r">Customer credit</th></tr></thead><tbody>${staffRows||'<tr><td colspan="5">No sales in this period.</td></tr>'}</tbody></table></section></div>
  <h2>Order-level breakdown</h2><table><thead><tr><th>Order ref</th><th>Date</th><th>Customer</th><th>Salesperson / channel</th><th class="r">Sales</th><th class="r">Collected</th><th class="r">Balance</th><th class="r">Est. COGS</th><th class="r">Est. profit</th></tr></thead><tbody>${orderRows||'<tr><td colspan="9">No approved orders in this period.</td></tr>'}</tbody></table>
- <p class="note">Only confirmed, dispatched and delivered orders are included. Gross profit and cost of goods are estimates based on the latest recorded inventory cost per product; they are not historical purchase-cost valuations. Returned and cancelled orders are excluded.</p>
+ <p class="note">Only confirmed, dispatched and delivered orders are included. Cost of goods uses the inventory cost captured when the order was approved where available. Older orders without a cost snapshot use the latest recorded inventory cost and are estimates. Returned and cancelled orders are excluded.</p>
  <footer class="foot"><span>ÀtẹMart · Shop Smart. Live Better.</span><span>Confidential business report · ${from} to ${to}</span></footer></main></body></html>`;
  previewDialog({title:"Sales report · "+from+" to "+to,html,printLabel:"Print / Save PDF"});
 }

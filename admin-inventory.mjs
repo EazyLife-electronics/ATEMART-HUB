@@ -26,12 +26,12 @@ function render() {
   const total = rows.reduce((s,x) => s+x.qty,0);
   panel.innerHTML =
     '<div class="two" style="margin-top:14px">' +
-      '<div class="card"><div class="mut">Units on hand</div><h2 style="margin:4px 0">' + total.toLocaleString() + '</h2></div>' +
-      '<div class="card"><div class="mut">Stock cost value</div><h2 style="margin:4px 0">' + money(value) + '</h2></div>' +
+      '<div class="card"><div class="mut">Warehouse units on hand</div><h2 style="margin:4px 0">' + total.toLocaleString() + '</h2></div>' +
+      '<div class="card"><div class="mut">Warehouse stock value at cost</div><h2 style="margin:4px 0">' + money(value) + '</h2></div>' +
       '<div class="card"><div class="mut">Low stock</div><h2 style="margin:4px 0">' + low + '</h2></div>' +
       '<div class="card"><div class="mut">Zero stock</div><h2 style="margin:4px 0">' + zero + '</h2></div>' +
     '</div>' +
-    '<div class="card"><h2 style="margin-top:0">Inventory</h2><p class="mut">Private admin records. Quantities are counted in each product’s existing unit. Public availability remains a separate manual switch.</p>' +
+    '<div class="card"><h2 style="margin-top:0">Main warehouse inventory</h2><p class="mut">This view is the main warehouse only. Salesperson and van holdings are managed separately in Stock network. Private admin records. Quantities are counted in each product’s existing unit. Public availability remains a separate manual switch.</p>' +
     '<label for="ivSearch">Find a product</label><input id="ivSearch" type="search" placeholder="Search products…"><div id="ivRows"></div></div>' +
     '<div class="card"><h2 style="margin-top:0">Recent stock movements</h2><div id="ivMoves" class="mut">Loading…</div></div>';
   const draw = () => {
@@ -75,23 +75,27 @@ async function adjust(id,direction) {
   if(!r)return;
   const qty=Number(r.qty); if(!Number.isInteger(qty)||qty<=0){alertDialog("Enter a positive whole number.");return;}
   const reason=r.reason||"Manual adjustment", reference=r.reference||"";
-  const invRef=doc(db,"inventory",id), moveRef=doc(collection(db,"inventoryMovements"));
+  const invRef=doc(db,"inventory",id), moveRef=doc(collection(db,"inventoryMovements")), financeRef=doc(collection(db,"financeTransactions"));
   try {
     await runTransaction(db,async tx=>{
-      const snap=await tx.get(invRef), old=snap.exists()?snap.data():{};
+      const [snap,openingSnap]=await Promise.all([tx.get(invRef),tx.get(doc(db,"financeSettings","openingBalances"))]), old=snap.exists()?snap.data():{};
       const before=number(old.quantityOnHand), delta=direction*qty, after=before+delta;
       if(after<0)throw new Error("Insufficient stock. Current quantity is "+before+".");
       tx.set(invRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",quantityOnHand:after,reorderLevel:old.reorderLevel==null?2:number(old.reorderLevel),costPrice:number(old.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
-      tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      const adjustmentCost=qty*number(old.costPrice);
+      tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,unitCost:number(old.costPrice),totalCost:adjustmentCost,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      if(openingSnap.exists()&&adjustmentCost>0){const lines=direction>0?[{account:"inventory_asset",debit:adjustmentCost,credit:0},{account:"inventory_adjustment_equity",debit:0,credit:adjustmentCost}]:[{account:"expense_stock_adjustment",debit:adjustmentCost,credit:0},{account:"inventory_asset",debit:0,credit:adjustmentCost}];tx.set(financeRef,{type:"inventory_adjustment",description:reason,reference,productId:id,productName:p.name||"",effectiveDate:new Date().toISOString().slice(0,10),amount:adjustmentCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
     });
     toast("Stock updated"); 
   } catch(e) { alertDialog(e.message||"Could not update stock."); }
 }
 export async function updateOrderStatusWithInventory(orderId,newStatus) {
-  const orderRef=doc(db,"orders",orderId), trackingRef=doc(db,"orderTracking",orderId);
+  const orderRef=doc(db,"orders",orderId), trackingRef=doc(db,"orderTracking",orderId), financeRef=doc(collection(db,"financeTransactions"));
   await runTransaction(db,async tx=>{
     const orderSnap=await tx.get(orderRef);
     if(!orderSnap.exists())throw new Error("Order no longer exists.");
+    const openingSnap=await tx.get(doc(db,"financeSettings","openingBalances"));
+    const financeEnabled=openingSnap.exists();
     const order=orderSnap.data(), oldStatus=String(order.status||"").toLowerCase(), next=String(newStatus||"").toLowerCase();
     if(!["new","confirmed","dispatched","delivered","returned","cancelled"].includes(next))throw new Error("Invalid order status.");
     if(oldStatus===next)return;
@@ -109,22 +113,30 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     }
     const deduct=["confirmed","dispatched","delivered"].includes(next) && !["confirmed","dispatched","delivered"].includes(oldStatus) && order.inventoryApplied!==true;
     const restore=["cancelled","returned"].includes(next) && order.inventoryApplied===true && order.inventoryReturned!==true;
+    const stockOwnerUid=String(order.salesmanId||""),sourceIsSalesman=!!stockOwnerUid;
     const changes=[];
     if(deduct||restore){
       for(const [id,qty] of grouped){
-        const ref=doc(db,"inventory",id), snap=await tx.get(ref), data=snap.exists()?snap.data():{};
+        const locationId=sourceIsSalesman?stockOwnerUid:"warehouse",ref=doc(db,sourceIsSalesman?"locationInventory":"inventory",sourceIsSalesman?stockOwnerUid+"_"+id:id), snap=await tx.get(ref), data=snap.exists()?snap.data():{};
         const before=number(data.quantityOnHand), delta=deduct?-qty:qty, after=before+delta;
         if(after<0)throw new Error("Insufficient stock for "+(items.find(i=>i.id===id)?.name||id)+". Available: "+before+", required: "+qty+". No stock or order status was changed.");
-        changes.push({id,ref,data,before,delta,after,qty});
+        const currentUnitCost=number(data.costPrice),snapshotCost=restore&&Array.isArray(order.inventoryCostSnapshot)?order.inventoryCostSnapshot.find(x=>String(x.productId)===id):null,unitCost=snapshotCost?number(snapshotCost.unitCost):currentUnitCost,costTotal=qty*unitCost,newCostPrice=restore&&after>0?((before*currentUnitCost)+costTotal)/after:currentUnitCost;
+        changes.push({id,ref,data,before,delta,after,qty,unitCost,costTotal,newCostPrice,locationId});
       }
     }
     for(const c of changes){
       const p=products.find(x=>x.id===c.id);
-      tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:c.data.reorderLevel==null?2:number(c.data.reorderLevel),costPrice:number(c.data.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+      tx.set(c.ref,{...(sourceIsSalesman?{locationId:c.locationId,ownerUid:stockOwnerUid}:{productId:c.id}),productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:c.data.reorderLevel==null?2:number(c.data.reorderLevel),costPrice:c.newCostPrice,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       const movement=doc(collection(db,"inventoryMovements"));
-      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,unitCost:c.unitCost,totalCost:c.costTotal,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,locationId:c.locationId,salesmanId:sourceIsSalesman?stockOwnerUid:"",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     }
-    tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp()}:{}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
+    const saleRecognition=oldStatus==="new"&&["confirmed","dispatched","delivered"].includes(next);
+    const saleCost=deduct?changes.reduce((sum,c)=>sum+c.costTotal,0):number(order.inventoryCostTotal);
+    const depositTotal=saleRecognition?Math.min(number(order.total),number(order.customerDepositTotal??order.paymentTotal)):0;
+    if(financeEnabled&&saleRecognition){const revenue=number(order.total),receivable=Math.max(0,revenue-depositTotal);const lines=[];if(depositTotal>0)lines.push({account:"customer_deposits",debit:depositTotal,credit:0});if(receivable>0)lines.push({account:"accounts_receivable",debit:receivable,credit:0});if(revenue>0)lines.push({account:"sales_revenue",debit:0,credit:revenue});if(saleCost>0){lines.push({account:"expense_cogs",debit:saleCost,credit:0},{account:"inventory_asset",debit:0,credit:saleCost});}tx.set(financeRef,{type:"order_sale",description:"Approved sale · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:revenue,costOfGoods:saleCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
+    if(financeEnabled&&restore&&order.accountingSalePosted===true){const revenue=number(order.total),paid=Math.min(revenue,number(order.paymentTotal)),receivable=Math.max(0,revenue-paid),returnCost=number(order.inventoryCostTotal)||changes.reduce((sum,c)=>sum+c.costTotal,0);const lines=[];if(revenue>0)lines.push({account:"sales_returns",debit:revenue,credit:0});if(receivable>0)lines.push({account:"accounts_receivable",debit:0,credit:receivable});if(paid>0)lines.push({account:"customer_refund_payable",debit:0,credit:paid});if(returnCost>0)lines.push({account:"inventory_asset",debit:returnCost,credit:0},{account:"expense_cogs",debit:0,credit:returnCost});tx.set(financeRef,{type:"order_reversal",description:"Sales return / cancellation · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:revenue,costOfGoods:returnCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
+    if(financeEnabled&&restore&&order.accountingSalePosted!==true){const revenue=number(order.total),paid=Math.min(revenue,number(order.paymentTotal)),receivable=Math.max(0,revenue-paid),returnCost=number(order.inventoryCostTotal)||changes.reduce((sum,c)=>sum+c.costTotal,0),priorProfit=revenue-returnCost,lines=[];if(returnCost>0)lines.push({account:"inventory_asset",debit:returnCost,credit:0});if(priorProfit>0)lines.push({account:"opening_retained_earnings",debit:priorProfit,credit:0});else if(priorProfit<0)lines.push({account:"opening_retained_earnings",debit:0,credit:-priorProfit});if(receivable>0)lines.push({account:"accounts_receivable",debit:0,credit:receivable});if(paid>0)lines.push({account:"customer_refund_payable",debit:0,credit:paid});tx.set(financeRef,{type:"legacy_order_reversal",description:"Legacy order return / cancellation · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:revenue,costOfGoods:returnCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
+    tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp(),inventoryCostTotal:saleCost,inventoryCostSnapshot:changes.map(c=>({productId:c.id,unitCost:c.unitCost,locationId:c.locationId,ownerUid:sourceIsSalesman?stockOwnerUid:""}))}:{}) ,...(financeEnabled&&saleRecognition?{accountingSalePosted:true,accountingSalePostedAt:serverTimestamp()}: {}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
     tx.update(trackingRef,{status:next});
   });
 }
