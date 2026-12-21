@@ -599,36 +599,27 @@ function refresh(raw) {
   renderSwitch();
 }
 
-/* ---- the appearance button and its small menu (shop, admin and staff) */
+/* ---- one-tap appearance switch (Auto -> Light -> Dark -> Auto) */
 
-let switchHost = null, switchOpts = {};
-export function mountSwitch(host, opts = {}) {
-  switchHost = host; switchOpts = opts; ensureUiCss(); renderSwitch();
+let switchHost = null;
+export function mountSwitch(host) {
+  switchHost = host; ensureUiCss(); renderSwitch();
 }
 function renderSwitch() {
   if (!HAS_DOM || !switchHost) return;
-  const was = switchHost.querySelector(".mx-pop") && !switchHost.querySelector(".mx-pop").hidden;
-  const m = getMode(), e = state.activeId ? byId[state.activeId] : null, festive = switchOpts.festive !== false;
-  switchHost.innerHTML = `<div class="mx-wrap"><button type="button" class="mx-btn" aria-haspopup="true" aria-expanded="${was}" aria-label="Appearance and festive theme" title="Appearance"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
-<div class="mx-pop" role="group" aria-label="Appearance" ${was ? "" : "hidden"}>
-<h4>Appearance</h4>
-<div class="mx-seg">${["auto", "light", "dark"].map(k => `<button type="button" data-mode="${k}" aria-pressed="${m === k}">${{ auto: "Auto", light: "Light", dark: "Dark" }[k]}</button>`).join("")}</div>
-${festive ? `<label class="mx-row"><span>Festive theme</span><input type="checkbox" data-fest ${festOn() ? "checked" : ""}></label>
-<label class="mx-row"><span>Animations</span><input type="checkbox" data-fxon ${fxOn() ? "checked" : ""} ${reduced() || saveData() ? "disabled" : ""}></label>
-<p class="mx-note">${e ? "Today: " + e.name + "." : "No festive theme today."}${reduced() ? " Animations are off because your device asks to reduce motion." : ""}</p>` : ""}
-</div></div>`;
-  const btn = switchHost.querySelector(".mx-btn"), pop = switchHost.querySelector(".mx-pop");
-  const toggle = open => { pop.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
-  btn.onclick = ev => { ev.stopPropagation(); toggle(pop.hidden); };
-  pop.onclick = ev => ev.stopPropagation();
-  pop.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
-  const f = pop.querySelector("[data-fest]"); if (f) f.onchange = () => { ls.set(KEY.fest, f.checked ? "1" : "0"); apply(resolveTheme(state.settings).id, { force: true }); renderSwitch(); };
-  const x = pop.querySelector("[data-fxon]"); if (x) x.onchange = () => { ls.set(KEY.fx, x.checked ? "1" : "0"); apply(resolveTheme(state.settings).id, { force: true }); renderSwitch(); };
-  if (!switchHost._mxBound) {
-    switchHost._mxBound = true;
-    document.addEventListener("click", () => { const p = switchHost.querySelector(".mx-pop"); if (p && !p.hidden) { p.hidden = true; switchHost.querySelector(".mx-btn").setAttribute("aria-expanded", "false"); } });
-    document.addEventListener("keydown", ev => { if (ev.key === "Escape") { const p = switchHost.querySelector(".mx-pop"); if (p && !p.hidden) { p.hidden = true; const b = switchHost.querySelector(".mx-btn"); b.setAttribute("aria-expanded", "false"); b.focus(); } } });
-  }
+  const mode = getMode();
+  const next = mode === "auto" ? "light" : mode === "light" ? "dark" : "auto";
+  const labels = { auto: "Auto", light: "Light", dark: "Dark" };
+  const icons = {
+    auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
+    dark: '<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2z"/>'
+  };
+  switchHost.innerHTML = `<button type="button" class="mx-btn" aria-label="Appearance: ${labels[mode]}. Switch to ${labels[next]}." title="Appearance: ${labels[mode]} · Tap for ${labels[next]}"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[mode]}</svg></button>`;
+  switchHost.querySelector(".mx-btn").onclick = ev => {
+    ev.stopPropagation();
+    setMode(next);
+  };
 }
 
 /* ---- start-up */
