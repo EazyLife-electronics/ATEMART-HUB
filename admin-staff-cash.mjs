@@ -34,7 +34,7 @@ async function verify(id){
  const legacyRefunded=claimSnap.docs.reduce((sum,d)=>sum+Math.max(0,Number(d.data().refundAmount)||0),0);
  await runTransaction(db,async tx=>{
   const cs=await tx.get(claimRef);if(!cs.exists())throw new Error("Collection claim no longer exists.");
-  const c=cs.data();if(c.status!=="pending")throw new Error("This claim has already been reviewed.");
+  const c=cs.data();if(c.status!=="pending")throw new Error("This claim has already been reviewed.");if(c.orderId!==initialOrderId)throw new Error("The linked order changed during verification. Refresh and retry.");
   const orderRef=doc(db,"orders",c.orderId),balanceRef=doc(db,"staffCashBalances",c.staffUid),openingRef=doc(db,"financeSettings","openingBalances");
   const [os,bs,fs]=await Promise.all([tx.get(orderRef),tx.get(balanceRef),tx.get(openingRef)]);
   if(!os.exists())throw new Error("Linked order no longer exists.");
