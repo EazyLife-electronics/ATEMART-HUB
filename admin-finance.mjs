@@ -113,7 +113,7 @@ function drawDynamic(){
  if(type==="expense")el.innerHTML='<label>Expense category</label><select id="fnCategory">'+Object.entries(EXPENSES).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select><label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Payment status</label><select id="fnPaid"><option value="yes">Paid now</option><option value="no">Unpaid / due later</option></select>'+cash+'<label>Payee / supplier (optional)</label><input id="fnPayee" maxlength="120"><label>Due date (if unpaid)</label><input id="fnDue" type="date">';
  else if(type==="loan_repayment")el.innerHTML='<div class="two"><div><label>Principal repaid (₦)</label><input id="fnPrincipal" type="number" min="0" step=".01" value="0" required></div><div><label>Interest / charges (₦)</label><input id="fnInterest" type="number" min="0" step=".01" value="0" required></div></div>'+cash;
  else if(type==="liability_increase")el.innerHTML='<label>Expense category</label><select id="fnCategory">'+Object.entries(EXPENSES).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select><label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Liability type</label><select id="fnLiability"><option value="other_payable">Other liability</option><option value="tax_payable">Tax payable</option></select>';
- else if(type==="liability_payment")el.innerHTML='<label>Amount paid (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Liability being paid</label><select id="fnLiability"><option value="supplier_payable">Supplier / trade payable</option><option value="loan_payable">Loan principal</option><option value="other_payable">Other liability</option><option value="tax_payable">Tax payable</option></select>'+cash;
+ else if(type==="liability_payment")el.innerHTML='<label>Amount paid (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Liability being paid</label><select id="fnLiability"><option value="supplier_payable">Supplier / trade payable</option><option value="loan_payable">Loan principal</option><option value="other_payable">Other liability</option><option value="tax_payable">Tax payable</option></select><label>Supplier purchase (optional; leave blank for opening debt)</label><select id="fnPurchase"><option value="">Opening / unallocated supplier balance</option>'+purchases.filter(p=>num(p.balance)>0).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.supplierName||"Supplier")+' · '+esc(p.productName||"Purchase")+' · due '+money(p.balance)+'</option>').join("")+'</select>'+cash;
  else if(type==="transfer")el.innerHTML='<label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><div class="two"><div>'+cashSelect("fnFrom","Transfer from")+'</div><div>'+cashSelect("fnTo","Transfer to")+'</div></div>';
  else el.innerHTML='<label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required>'+cash;
 }
@@ -133,6 +133,8 @@ async function saveTransaction(e){
  if(type==="expense"){d.category=$("fnCategory").value;d.paid=$("fnPaid").value==="yes";d.dueDate=$("fnDue").value;d.payee=$("fnPayee").value.trim();}
  if(type==="loan_repayment"){d.principal=num($("fnPrincipal").value);d.interest=num($("fnInterest").value);d.amount=d.principal+d.interest;}
  if(type==="liability_increase"||type==="liability_payment")d.liabilityAccount=$("fnLiability").value;
+ if(type==="liability_increase")d.category=$("fnCategory").value;
+ if(type==="liability_payment"&&d.liabilityAccount==="supplier_payable")d.purchaseId=$("fnPurchase")?.value||"";
  if(type==="transfer"){d.fromAccount=$("fnFrom").value;d.toAccount=$("fnTo").value;if(d.fromAccount===d.toAccount){alertDialog("Choose two different accounts.");return;}}
  if(!d.amount&&type!=="loan_repayment"){alertDialog("Enter an amount greater than zero.");return;}
  if(type==="loan_repayment"&&d.amount<=0){alertDialog("Enter principal and/or interest greater than zero.");return;}
@@ -143,8 +145,14 @@ async function saveTransaction(e){
  try{
   const ref=doc(collection(db,"financeTransactions"));
   await runTransaction(db,async tx=>{
-   if(type==="expense"&&d.paid===false){} 
-   tx.set(ref,{type,description,reference,effectiveDate:date,amount:d.amount,category:d.category||"",payee:d.payee||"",dueDate:d.dueDate||"",cashAccount:d.cashAccount,liabilityAccount:d.liabilityAccount||"",lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
+   if(type==="liability_payment"&&d.liabilityAccount==="supplier_payable"&&d.purchaseId){
+    const purchaseRef=doc(db,"purchases",d.purchaseId),snap=await tx.get(purchaseRef);
+    if(!snap.exists())throw new Error("Selected supplier purchase no longer exists.");
+    const p=snap.data(),due=num(p.balance);if(d.amount>due)throw new Error("Payment exceeds this purchase outstanding balance of "+money(due)+".");
+    const paid=num(p.paidAmount)+d.amount,balance=Math.max(0,num(p.totalCost)-paid);
+    tx.update(purchaseRef,{paidAmount:paid,balance,paymentStatus:balance<=0?"paid":"partial",lastPaidAt:serverTimestamp(),lastPaidByUid:auth.currentUser.uid});
+   }
+   tx.set(ref,{type,description,reference,effectiveDate:date,amount:d.amount,category:d.category||"",payee:d.payee||"",dueDate:d.dueDate||"",cashAccount:d.cashAccount,liabilityAccount:d.liabilityAccount||"",purchaseId:d.purchaseId||"",lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   });
   e.target.reset();$("fnDate").value=isoToday();drawDynamic();alertDialog("Financial transaction saved.");
  }catch(err){alertDialog("Could not save transaction: "+err.message);}
