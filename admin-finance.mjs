@@ -85,7 +85,7 @@ function metrics(){
  const debtEquity=equity>0?liabilities/equity:null;
  const grossMargin=sales>0?gross/sales*100:null,netMargin=sales>0?net/sales*100:null;
  const monthAgo=new Date();monthAgo.setDate(monthAgo.getDate()-30);
- const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
+ const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")&&l.account!=="expense_cogs"?num(l.debit):0),0),0);
  const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;
  const recentCogs=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
  const stockCover=recentCogs>0?stock/(recentCogs/30):null;
