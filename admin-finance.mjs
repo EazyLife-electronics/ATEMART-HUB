@@ -198,8 +198,8 @@ async function saveTransaction(e){
     const purchaseRef=doc(db,"purchases",d.purchaseId),snap=await tx.get(purchaseRef);
     if(!snap.exists())throw new Error("Selected supplier purchase no longer exists.");
     const p=snap.data(),due=num(p.balance);if(d.amount>due)throw new Error("Payment exceeds this purchase outstanding balance of "+money(due)+".");
-    const paid=num(p.paidAmount)+d.amount,balance=Math.max(0,num(p.totalCost)-paid);
-    tx.update(purchaseRef,{paidAmount:paid,balance,paymentStatus:balance<=0?"paid":"partial",lastPaidAt:serverTimestamp(),lastPaidByUid:auth.currentUser.uid});
+    if(p.purchaseType==="supplier_order"){const payablePaidAmount=num(p.payablePaidAmount)+d.amount,balance=Math.max(0,num(p.payableAmount)-payablePaidAmount);tx.update(purchaseRef,{payablePaidAmount,balance,paymentStatus:balance<=0?"paid":"partial",lastPaidAt:serverTimestamp(),lastPaidByUid:auth.currentUser.uid});}
+    else{const paid=num(p.paidAmount)+d.amount,balance=Math.max(0,num(p.totalCost)-paid);tx.update(purchaseRef,{paidAmount:paid,balance,paymentStatus:balance<=0?"paid":"partial",lastPaidAt:serverTimestamp(),lastPaidByUid:auth.currentUser.uid});}
    }
    tx.set(ref,{type,description,reference,effectiveDate:date,amount:d.amount,category:d.category||"",payee:d.payee||"",dueDate:d.dueDate||"",cashAccount:d.cashAccount,liabilityAccount:d.liabilityAccount||"",purchaseId:d.purchaseId||"",direction:d.direction||"",lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   });
