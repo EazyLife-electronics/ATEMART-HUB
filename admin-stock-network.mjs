@@ -35,6 +35,15 @@ function render(){
  const transitValue=inTransit.reduce((sum,t)=>sum+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);
  const pending=transfers.filter(t=>t.status==="requested").length;
  const accountability=activeStaff.map(s=>{const rows=locationRows(s.id),value=rows.reduce((n,x)=>n+x.qty*x.cost,0),sales=orders.filter(o=>o.salesmanId===s.id&&["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase())),revenue=sales.reduce((n,o)=>n+num(o.total),0),collected=sales.reduce((n,o)=>n+Math.min(num(o.total),num(o.paymentTotal)),0);return {name:s.name||"Salesperson",uid:s.id,units:rows.reduce((n,x)=>n+x.qty,0),stock:value,orders:sales.length,sales:revenue,collected,credit:Math.max(0,revenue-collected)};});
+ const requestedTransfers=transfers.filter(t=>t.status==="requested").sort((a,b)=>(b.requestedAt?.seconds||0)-(a.requestedAt?.seconds||0));
+ const activeTransfers=transfers.filter(t=>["approved","in_transit"].includes(t.status)).sort((a,b)=>(b.requestedAt?.seconds||0)-(a.requestedAt?.seconds||0));
+ const requestCard=t=>{
+  const lines=(t.items||[]).map(x=>'<div class="mq"><span>'+esc(x.productName||"Product")+'</span><strong>'+num(x.qty)+' '+esc(x.unit||"unit")+'</strong></div>').join("");
+  const requester=t.requestedByName||staff.find(s=>s.id===t.toUid)?.name||"Salesperson";
+  const actions=t.status==="requested"?'<button class="sec" data-edit-request="'+esc(t.id)+'">Edit request</button><button data-approve="'+esc(t.id)+'">Approve</button><button class="del" data-reject="'+esc(t.id)+'">Decline</button>':t.status==="approved"?(t.type==="recall"?'<button data-recall-dispatch="'+esc(t.id)+'">Dispatch recalled stock</button>':'<button data-dispatch="'+esc(t.id)+'">Dispatch from warehouse</button>'):t.status==="in_transit"?(t.type==="recall"?'<button data-recall-receive="'+esc(t.id)+'">Receive into warehouse</button>':(receipts.some(r=>r.transferId===t.id&&r.status==="pending")?'<button data-receive="'+esc(t.id)+'">Review receipt and add stock</button>':'<span class="bdg warn">Awaiting salesperson receipt</span>')):"";
+  return '<div class="card"><div class="item"><strong>'+esc(t.type==="recall"?(t.fromName||"Stock recall"):(t.toName||requester))+'</strong><span class="bdg '+(t.status==="in_transit"?"warn":"ok")+'">'+esc(t.status.replace("_"," "))+'</span></div><p class="mut">'+(t.status==="requested"?"Requested by "+esc(requester)+" · ":"")+esc(t.requestNote||"Stock replenishment request")+' · '+esc(t.id)+'</p>'+lines+'<div class="acts">'+actions+'</div></div>';
+ };
+ const requestQueue='<div class="card"><h2 style="margin-top:0">Requests awaiting admin review ('+requestedTransfers.length+')</h2><p class="mut">Review the salesperson, requested products and quantities. You can adjust quantities or the note before approving. Approval does not deduct warehouse stock; dispatch does.</p>'+(requestedTransfers.map(requestCard).join("")||'<p class="mut">No pending stock requests.</p>')+'</div><div class="card"><h2 style="margin-top:0">Approved issues and stock in transit</h2>'+(activeTransfers.map(requestCard).join("")||'<p class="mut">No approved transfers or stock in transit.</p>')+'</div>';
  panel.innerHTML=
  '<div class="two"><div class="card"><div class="mut">Main warehouse · cost value</div><h2>'+money(warehouseValue)+'</h2></div><div class="card"><div class="mut">Salespeople holding stock</div><h2>'+money(sellerValue)+'</h2></div><div class="card"><div class="mut">Stock in internal transit</div><h2>'+money(transitValue)+'</h2></div><div class="card"><div class="mut">Requests awaiting approval</div><h2>'+pending+'</h2></div></div>'+
  '<div class="card"><h2 style="margin-top:0">Stock movement control</h2><p class="mut">Warehouse stock is issued only after approval and dispatch. Dispatched stock remains in transit until the salesperson confirms physical receipt. Every step is recorded. Drop points are treated as the responsible salesperson’s holding location, not a separate stock pool.</p></div>'+
@@ -46,14 +55,12 @@ function render(){
  }).join("")||'<p class="mut">No approved salespeople yet.</p>'+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Salesperson accountability</h2><p class="mut">Compare stock still in each salesperson’s custody with approved sales, recorded customer collections and customer credit outstanding.</p><div style="overflow:auto"><table><thead><tr><th>Salesperson</th><th>Units held</th><th>Stock at cost</th><th>Approved sales</th><th>Collected</th><th>Customer credit</th></tr></thead><tbody>'+accountability.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.units+'</td><td>'+money(x.stock)+'</td><td>'+money(x.sales)+'</td><td>'+money(x.collected)+'</td><td>'+money(x.credit)+'</td></tr>').join("")+'</tbody></table></div></div>'+
  '<div class="card"><h2 style="margin-top:0">Recent stock movement audit</h2><p class="mut">Every receipt, issue, sale, recall, return and adjustment is recorded against a product and holding location.</p>'+movements.slice(0,50).map(m=>'<div class="mq"><strong>'+esc(m.productName||"Product")+'</strong><span>'+((Number(m.quantity)>0?"+":"")+Number(m.quantity))+' '+esc(m.unit||"unit")+'</span><span>'+esc(movementLocation(m))+'</span><span class="mut">'+esc(m.reason||m.type||"Movement")+' · '+esc(m.reference||m.orderId||m.transferId||"")+'</span></div>').join("")+'</div>'+
- '<div class="card"><h2 style="margin-top:0">Stock requests</h2>'+transfers.filter(t=>t.status==="requested"||t.status==="approved"||t.status==="in_transit").map(t=>{
-  const lines=(t.items||[]).map(x=>'<div class="mq"><span>'+esc(x.productName||"Product")+'</span><strong>'+num(x.qty)+' '+esc(x.unit||"unit")+'</strong></div>').join("");
-  const actions=t.status==="requested"?'<button data-approve="'+esc(t.id)+'">Approve</button><button class="del" data-reject="'+esc(t.id)+'">Reject</button>':t.status==="approved"?(t.type==="recall"?'<button data-recall-dispatch="'+esc(t.id)+'">Dispatch recalled stock</button>':'<button data-dispatch="'+esc(t.id)+'">Dispatch from warehouse</button>'):t.status==="in_transit"?(t.type==="recall"?'<button data-recall-receive="'+esc(t.id)+'">Receive into warehouse</button>':(receipts.some(r=>r.transferId===t.id&&r.status==="pending")?'<button data-receive="'+esc(t.id)+'">Confirm receipt into salesperson stock</button>':'<span class="bdg warn">Awaiting salesperson receipt</span>')):'';
-  return '<div class="card"><div class="item"><strong>'+esc(t.type==="recall"?t.fromName:(t.toName||locationName(t.toUid)))+'</strong><span class="bdg '+(t.status==="in_transit"?"warn":"ok")+'">'+esc(t.status.replace("_"," "))+'</span></div><p class="mut">'+esc(t.requestNote||"Stock replenishment request")+' · '+esc(t.id)+'</p>'+lines+'<div class="acts">'+actions+'</div></div>';
- }).join("")||'<p class="mut">No outstanding stock requests or transfers.</p></div>'+
+ requestQueue+
+
  '<div class="card"><h2 style="margin-top:0">Start an admin stock issue</h2><form id="snIssue"><div class="two"><div><label>Salesperson</label><select id="snPerson" required><option value="">Choose salesperson</option>'+activeStaff.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("")+'</select></div><div><label>Product</label><select id="snProduct" required><option value="">Choose product</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+esc(p.unit||"unit")+')</option>').join("")+'</select></div></div><label>Quantity</label><input id="snQty" type="number" min="1" step="1" required><label>Reason / reference</label><input id="snReason" maxlength="160" placeholder="Replenishment, market deployment…"><button type="submit">Create approved issue</button></form></div>';
  const issueForm=panel.querySelector("#snIssue");
  if(issueForm)issueForm.onsubmit=createAdminIssue;else console.error("ÀtẹMart stock issue form is missing after panel render.");
+ panel.querySelectorAll("[data-edit-request]").forEach(b=>b.onclick=()=>editTransferRequest(b.dataset.editRequest));
  panel.querySelectorAll("[data-approve]").forEach(b=>b.onclick=()=>setTransferStatus(b.dataset.approve,"approved"));
  panel.querySelectorAll("[data-reject]").forEach(b=>b.onclick=()=>setTransferStatus(b.dataset.reject,"rejected"));
  panel.querySelectorAll("[data-dispatch]").forEach(b=>b.onclick=()=>dispatchTransfer(b.dataset.dispatch));
@@ -62,6 +69,24 @@ function render(){
  panel.querySelectorAll("[data-recall-all]").forEach(b=>b.onclick=()=>createRecall(b.dataset.recall,"",true));
  panel.querySelectorAll("[data-recall-dispatch]").forEach(b=>b.onclick=()=>dispatchRecall(b.dataset.recallDispatch));
  panel.querySelectorAll("[data-recall-receive]").forEach(b=>b.onclick=()=>receiveRecall(b.dataset.recallReceive));
+}
+async function editTransferRequest(id){
+ const t=transfers.find(x=>x.id===id);
+ if(!t||t.status!=="requested"){alertDialog("This request is no longer awaiting review.");return;}
+ const fields=(t.items||[]).map((line,i)=>({name:"qty_"+i,label:(line.productName||"Product")+" quantity ("+(line.unit||"unit")+")",type:"number",min:0,step:1,required:true,value:String(num(line.qty))}));
+ fields.push({name:"note",label:"Request note",type:"textarea",value:t.requestNote||"",maxlength:240});
+ const result=await formDialog({title:"Review and edit stock request",text:"Adjust quantities as needed. Set a line to zero to remove it. At least one product must remain. Changes are saved to the request only; no stock moves until dispatch.",fields,ok:"Save changes"});
+ if(!result)return;
+ const items=(t.items||[]).map((line,i)=>({...line,qty:Number(result["qty_"+i])})).filter(line=>Number.isInteger(line.qty)&&line.qty>0);
+ if(!items.length||(t.items||[]).some((line,i)=>!Number.isInteger(Number(result["qty_"+i]))||Number(result["qty_"+i])<0)){alertDialog("Keep at least one product and enter valid whole-number quantities.");return;}
+ try{
+  await runTransaction(db,async tx=>{
+   const ref=doc(db,"stockTransfers",id),snap=await tx.get(ref);
+   if(!snap.exists()||snap.data().status!=="requested")throw new Error("This request has already been reviewed.");
+   tx.update(ref,{items,requestNote:String(result.note||"").slice(0,240),editedAt:serverTimestamp(),editedByUid:auth.currentUser.uid});
+  });
+  toast("Stock request updated.");
+ }catch(e){alertDialog(e.message||"Could not update stock request.");}
 }
 async function setTransferStatus(id,status){
  const ok=await confirmDialog({title:status==="approved"?"Approve stock request?":"Reject stock request?",text:"This does not move any stock. Stock leaves the warehouse only when you dispatch it.",ok:status==="approved"?"Approve":"Reject",danger:status==="rejected"});
