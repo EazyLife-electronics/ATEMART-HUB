@@ -41,8 +41,11 @@ async function recordPayment(id,payment){
   const paidTotal=paidBefore+amount, netPaid=Math.max(0,paidTotal-prior.refunded), balance=Math.max(0,prior.total-netPaid);
   tx.set(paymentRef,{amount,method,reference:String(payment.reference||"").trim(),note:String(payment.note||"").trim(),receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:user.uid,recordedByEmail:user.email||""});
   const cashAccount=method==="bank_transfer"?"bank":method==="pos"||method==="card"?"pos_clearing":method==="cash"?"cash_on_hand":"other_cash";
-  tx.set(financeRef,{type:"customer_receipt",description:"Customer payment · "+(order.trackingCode||id),reference:String(payment.reference||"").trim(),orderId:id,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:"accounts_receivable",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:user.uid});
-  tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",paymentUpdatedAt:serverTimestamp()});
+  const isApproved=["confirmed","dispatched","delivered"].includes(String(order.status||"").toLowerCase());
+  const creditAccount=isApproved?"accounts_receivable":"customer_deposits";
+  const depositTotal=isApproved?Math.max(0,Number(order.customerDepositTotal)||0):Math.max(0,Number(order.customerDepositTotal)||0)+amount;
+  tx.set(financeRef,{type:isApproved?"customer_receipt":"customer_deposit",description:(isApproved?"Customer payment · ":"Customer advance · ")+(order.trackingCode||id),reference:String(payment.reference||"").trim(),orderId:id,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:creditAccount,debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:user.uid});
+  tx.update(orderRef,{paymentTotal:paidTotal,paymentBalance:balance,paymentStatus:balance===0?"paid":netPaid>0?"partial":"unpaid",...(isApproved?{}:{customerDepositTotal:depositTotal}),paymentUpdatedAt:serverTimestamp()});
  });
 }
 async function enhance(card){
