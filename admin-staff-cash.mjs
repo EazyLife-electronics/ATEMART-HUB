@@ -35,8 +35,8 @@ async function verify(id){
  await runTransaction(db,async tx=>{
   const cs=await tx.get(claimRef);if(!cs.exists())throw new Error("Collection claim no longer exists.");
   const c=cs.data();if(c.status!=="pending")throw new Error("This claim has already been reviewed.");if(c.orderId!==initialOrderId)throw new Error("The linked order changed during verification. Refresh and retry.");
-  const orderRef=doc(db,"orders",c.orderId),balanceRef=doc(db,"staffCashBalances",c.staffUid),openingRef=doc(db,"financeSettings","openingBalances");
-  const [os,bs,fs]=await Promise.all([tx.get(orderRef),tx.get(balanceRef),tx.get(openingRef)]);
+  const orderRef=doc(db,"orders",c.orderId),balanceRef=doc(db,"staffCashBalances",c.staffUid),openingRef=doc(db,"financeSettings","openingBalances"),lockRef=doc(db,"staffCollectionLocks",c.orderId);
+  const [os,bs,fs,ls]=await Promise.all([tx.get(orderRef),tx.get(balanceRef),tx.get(openingRef),tx.get(lockRef)]);
   if(!os.exists())throw new Error("Linked order no longer exists.");
   const o=os.data();if(o.salesmanId!==c.staffUid)throw new Error("The order is not assigned to this salesperson.");
   if(!["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase()))throw new Error("Only approved orders can receive verified payments.");
@@ -51,11 +51,12 @@ async function verify(id){
   if(heldByStaff)tx.set(balanceRef,{staffUid:c.staffUid,staffName:c.staffName||"Salesperson",balance:cashBalance+amount,updatedAt:serverTimestamp(),updatedByUid:auth.currentUser.uid},{merge:true});
   tx.set(journalRef,{type:"staff_collection_verified",description:"Verified customer collection · "+(c.orderCode||c.orderId),reference:c.reference||"",orderId:c.orderId,staffUid:c.staffUid,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:"accounts_receivable",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   tx.update(claimRef,{status:"verified",verifiedAt:serverTimestamp(),verifiedByUid:auth.currentUser.uid});
+  if(ls.exists()&&ls.data().claimId===id)tx.delete(lockRef);
  });
 }
 async function reject(id){
  const result=await formDialog({title:"Reject collection claim",text:"Give a clear reason so the salesperson can understand the decision.",fields:[{name:"note",label:"Reason for rejection",type:"textarea",required:true,maxlength:240}],ok:"Reject claim",danger:true});if(!result||!result.note)return;
- await runTransaction(db,async tx=>{const r=doc(db,"staffCollections",id),s=await tx.get(r);if(!s.exists()||s.data().status!=="pending")throw new Error("Claim is no longer pending.");tx.update(r,{status:"rejected",adminNote:result.note.slice(0,240),reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});});
+ await runTransaction(db,async tx=>{const r=doc(db,"staffCollections",id),s=await tx.get(r);if(!s.exists()||s.data().status!=="pending")throw new Error("Claim is no longer pending.");const c=s.data(),lockRef=doc(db,"staffCollectionLocks",c.orderId),lock=await tx.get(lockRef);tx.update(r,{status:"rejected",adminNote:result.note.slice(0,240),reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});if(lock.exists()&&lock.data().claimId===id)tx.delete(lockRef);});
 }
 async function remit(e){
  e.preventDefault();const uid=$("staffRemitPerson").value,amount=Math.round(Number($("staffRemitAmount").value)*100)/100,account=$("staffRemitAccount").value,reference=$("staffRemitReference").value.trim();
