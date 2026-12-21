@@ -496,7 +496,7 @@ const UI_CSS = `
 /* Explicit mode variables override the operating-system media query on every page. */
 :root[data-mode="light"]{color-scheme:light;--g:#1b6b21;--g2:#0f4a15;--o:#c2410c;--y:#f9a61a;--bg:#fbfaf6;--card:#ffffff;--ink:#16221a;--mut:#5b6a5f;--line:#dfe5dc;--tint:#eaf3e6;--on:#ffffff}
 :root[data-mode="dark"]{color-scheme:dark;--g:#5fbf68;--g2:#0f2a14;--o:#ff9b6b;--y:#f9a61a;--bg:#0e1710;--card:#16231a;--ink:#eef4ec;--mut:#9db0a1;--line:#27382b;--tint:#1a2c1e;--on:#0e1710}
-#fest-banner{position:relative;z-index:6;background:var(--g2,#0f4a15);color:#fff;border-bottom:3px solid var(--y,#f9a61a);padding:7px 40px 7px 14px;text-align:center;font:600 14px/1.35 Figtree,system-ui,sans-serif}
+#fest-banner{position:relative;z-index:6;background:var(--fest-bg,var(--g2,#0f4a15));color:#fff;border-bottom:3px solid var(--fest-gold,var(--y,#f9a61a));padding:7px 40px 7px 14px;text-align:center;font:600 14px/1.35 Figtree,system-ui,sans-serif}
 #fest-banner span{opacity:.88;font-weight:500;margin-left:8px}
 #fest-banner button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:transparent;color:#fff;font-size:20px;line-height:1;cursor:pointer;border-radius:8px}
 #fest-banner button:focus-visible{outline:2px solid var(--y,#f9a61a)}
@@ -512,6 +512,7 @@ const UI_CSS = `
 .fx-emb{display:inline-flex;width:22px;height:22px;margin-left:4px;vertical-align:middle;flex:none}
 .fx-emb svg{width:100%;height:100%}
 #fx-canvas{position:fixed;left:0;top:0;z-index:6;pointer-events:none}
+:root[data-fest] .sweep{background:linear-gradient(90deg,var(--fest-gold),var(--fest-main),var(--fest-accent))}
 @media print{#fest-banner,.fx-trim,#fx-canvas,.fx-emb{display:none!important}}
 .mx-wrap{position:relative;display:inline-block}
 .mx-btn{width:40px;height:40px;padding:0;border:1px solid var(--line,#dfe5dc);background:var(--card,#fff);color:var(--ink,#16221a);border-radius:10px;display:grid;place-items:center;cursor:pointer}
@@ -533,9 +534,12 @@ function ensureUiCss() {
   const s = document.createElement("style"); s.id = "fest-ui"; s.textContent = UI_CSS; document.head.appendChild(s);
 }
 
+// The ÀtẹMart brand (green, orange, logo, backgrounds, text) is never replaced by a festival.
+// A festival only supplies colours for its own decorations: greeting banner, header trim, hero stripe and emblem.
 function eventCss(e) {
   const L = derive(e.colors, "light"), D = derive(e.colors, "dark");
-  return `:root[data-fest="${e.id}"][data-mode="light"]{${cssVars(L)}}:root[data-fest="${e.id}"][data-mode="dark"]{${cssVars(D)}}`;
+  const v = p => `--fest-bg:${p.g2};--fest-gold:${p.y};--fest-main:${p.g};--fest-accent:${p.o}`;
+  return `:root[data-fest="${e.id}"][data-mode="light"]{${v(L)}}:root[data-fest="${e.id}"][data-mode="dark"]{${v(D)}}`;
 }
 export function clearTheme() {
   if (!HAS_DOM) return;
