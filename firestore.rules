@@ -324,6 +324,31 @@ service cloud.firestore {
     // Private, append-only accounting journal. Posted entries are corrected with new adjusting entries.
     // Salesperson-submitted customer collections are claims, not payments.
     // They become accounting entries only after an admin verifies the physical receipt.
+    // One pending collection claim per order. The lock and claim must be
+    // created atomically, preventing direct Firestore clients from flooding
+    // the admin queue with repeated pending claims for the same order.
+    match /staffCollectionLocks/{orderId} {
+      allow get: if isAdmin()
+        || (isStaffRole('salesman') && (resource == null || resource.data.staffUid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isStaffRole('salesman')
+        && !exists(/databases/$(database)/documents/staffCollectionLocks/$(orderId))
+        && request.resource.data.keys().hasOnly(['claimId','staffUid','amount','createdAt'])
+        && request.resource.data.claimId is string
+        && request.resource.data.staffUid == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.salesmanId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/staffCollections/$(request.resource.data.claimId)).data.orderId == orderId
+        && getAfter(/databases/$(database)/documents/staffCollections/$(request.resource.data.claimId)).data.staffUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/staffCollections/$(request.resource.data.claimId)).data.amount == request.resource.data.amount
+        && getAfter(/databases/$(database)/documents/staffCollections/$(request.resource.data.claimId)).data.status == 'pending';
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     match /staffCollections/{claimId} {
       allow get, list: if isAdmin()
         || (isStaffRole('salesman') && resource.data.staffUid == request.auth.uid);
@@ -346,6 +371,10 @@ service cloud.firestore {
         && request.resource.data.customerName == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.name
         && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status in ['confirmed','dispatched','delivered']
         && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total;
+        && !exists(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId))
+        && getAfter(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId)).data.claimId == claimId
+        && getAfter(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId)).data.staffUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId)).data.amount == request.resource.data.amount;
       allow update, delete: if isAdmin();
     }
     match /staffCashBalances/{uid} {
