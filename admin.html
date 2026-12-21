@@ -93,7 +93,7 @@ button{min-height:44px}
 </section>
 
 <section id="app" hidden>
-<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t11">Stock network</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t12">Supplier transit</button><button class="sec" id="t7">Reports</button><button class="sec" id="t10">Accounts &amp; Finance</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button></div>
+<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t11">Stock network</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t12">Supplier transit</button><button class="sec" id="t7">Reports</button><button class="sec" id="t10">Accounts &amp; Finance</button><button class="sec" id="t13">Staff cash</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button></div>
 
 <div id="th" hidden><h2>Theme &amp; Experience Manager</h2><div id="themeManager" class="mut">Loading theme controls…</div></div>
 <div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals count confirmed, out-for-delivery and delivered orders.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of confirmed sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
@@ -177,6 +177,7 @@ button{min-height:44px}
 <div id="supTransit" hidden><h2>Supplier orders &amp; stock in transit</h2><p class="mut">Track supplier commitments, ownership transfer, prepayments, credit and partial warehouse receipts.</p></div>
 <div id="rp" hidden><h2>Reports</h2></div>
 <div id="fn" hidden><h2>Finance &amp; business control</h2><p class="mut">Financial position, expenses, liabilities and business health.</p></div>
+<div id="sc" hidden><h2>Salesperson cash accountability</h2><p class="mut">Verify customer collections before they affect order balances. Record physical remittances separately so cash held by staff is never mistaken for money already received by the business.</p><div id="staffCashPanel"><div id="staffCashSummary"></div>
 <div id="ba" hidden><h2>Official bank transfer accounts</h2><p class="mut">These details are displayed publicly to customers who choose bank transfer. Use only ÀtẹMart business accounts. Changes affect new orders; existing orders keep their saved account snapshot.</p><div id="bankAccountEditor" class="card">Loading payment account settings…</div></div>
 
 <div id="sv" hidden><h2>Staff</h2>
@@ -227,7 +228,8 @@ import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221c";
 import { initThemeManager } from "./admin-theme-manager.mjs?v=20261221a";
-import { initFinance } from "./admin-finance.mjs?v=20261222h";
+import { initFinance } from "./admin-finance.mjs?v=20261222i";
+import { initStaffCash } from "./admin-staff-cash.mjs?v=20261222a";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
@@ -271,13 +273,13 @@ $("gate").onclick = async e => {
   if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
-const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t11: "sn", t6: "pu", t12: "supTransit", t7: "rp", t8: "ba", t9: "th", t10: "fn" };
-const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t11: "stock-network", t6: "purchases", t12: "supplier-transit", t7: "reports", t8: "payment-accounts", t9: "theme-manager", t10: "finance" };
+const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t11: "sn", t6: "pu", t12: "supTransit", t7: "rp", t8: "ba", t9: "th", t10: "fn", t13: "sc" };
+const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t11: "stock-network", t6: "purchases", t12: "supplier-transit", t7: "reports", t8: "payment-accounts", t9: "theme-manager", t10: "finance", t13: "staff-cash" };
 const tabFromHash = () => Object.keys(TABNAME).find(k => TABNAME[k] === location.hash.slice(1)) || "t0";
 function setTabCount(id, base, n) { $(id).innerHTML = esc(base) + (n ? `<span class="cnt" aria-label="${n} need attention">${n}</span>` : ""); }
 function tab(id) {
   Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; });
-  if (id === "t5") initInventory(); if (id === "t11") initStockNetwork(); if (id === "t6") initPurchases(); if (id === "t12") initSupplierTransit(); if (id === "t7") initReports(); if (id === "t10") initFinance();
+  if (id === "t5") initInventory(); if (id === "t11") initStockNetwork(); if (id === "t6") initPurchases(); if (id === "t12") initSupplierTransit(); if (id === "t7") initReports(); if (id === "t10") initFinance(); if (id === "t13") initStaffCash();
   try { history.replaceState(null, "", "#" + TABNAME[id]); } catch (_) {}
   if ($(id).scrollIntoView) $(id).scrollIntoView({ inline: "center", block: "nearest" });
 }
