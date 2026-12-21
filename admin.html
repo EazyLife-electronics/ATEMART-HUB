@@ -1074,7 +1074,7 @@ $("ol").addEventListener("click", e => {
   <section class="summary"><div class="totalrow grand"><span>Order total</span><span>${moneyText(o.total)}</span></div>${paymentBlock}</section>
   <div class="notice"><b>Payment note:</b> This document is an order summary, not a payment receipt. Bank transfers are marked paid only after ÀtẹMart verifies the credit.</div>
   <footer class="foot"><span>Thank you for choosing ÀtẹMart.</span><span>Order reference: ${esc(code)}</span></footer>
-  </main><script type="module" src="./theme-runtime.mjs?v=20261221b"></script>
+  </main><\/script>
 </body></html>`;
   previewDialog({title:"Order summary · "+code,html});
 });
@@ -1111,5 +1111,6 @@ $("ol").addEventListener("click", e => {
 });
 $("ol").addEventListener("focusout", () => { if (ordersDirty) { ordersDirty = false; setTimeout(renderOrders, 0); } });
 </script>
+<script type="module" src="./theme-runtime.mjs?v=20261221c"></script>
 </body>
 </html>
