@@ -426,8 +426,8 @@ function validateBulkRow(raw, rowNo, knownIds, seenIds) {
   }};
 }
 $("bulkFile").onchange = async () => {
-  clearBulkPreview();
   const file=$("bulkFile").files && $("bulkFile").files[0];
+  clearBulkPreview();
   if(!file) return;
   try {
     const XLSX=await getXlsx();
