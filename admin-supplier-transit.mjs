@@ -39,13 +39,14 @@ async function createOrder(e){
 }
 async function markDispatched(id){
  if(!await confirmDialog({title:"Record supplier dispatch?",text:"If ownership transfers on dispatch, the full goods value and any unpaid supplier credit will enter the balance sheet now, even before warehouse receipt.",ok:"Mark dispatched"}))return;
- const financeRef=doc(collection(db,"financeTransactions"));
+ const financeRef=doc(collection(db,"financeTransactions")),movementRef=doc(collection(db,"inventoryMovements"));
  try{
   await runTransaction(db,async tx=>{
    const ref=doc(db,"purchases",id),[snap,opening]=await Promise.all([tx.get(ref),tx.get(doc(db,"financeSettings","openingBalances"))]);if(!snap.exists())throw new Error("Supplier order no longer exists.");
    const p=snap.data();if(p.purchaseType!=="supplier_order"||p.status!=="ordered")throw new Error("This order is not awaiting dispatch.");
    const total=num(p.totalCost),paid=num(p.paidAmount),lines=[];
    if(p.ownershipStatus==="on_dispatch"){lines.push({account:"inventory_asset",debit:total,credit:0});if(paid>0)lines.push({account:"supplier_advances",debit:0,credit:paid});if(total>paid)lines.push({account:"supplier_payable",debit:0,credit:total-paid});}
+   tx.set(movementRef,{productId:p.productId,productName:p.productName,unit:p.unit,type:"supplier_dispatch_in_transit",quantity:num(p.quantity)-num(p.quantityReceived),previousQty:0,newQty:num(p.quantity)-num(p.quantityReceived),unitCost:num(p.unitCost),totalCost:(num(p.quantity)-num(p.quantityReceived))*num(p.unitCost),reason:"Supplier dispatched goods; awaiting warehouse receipt",reference:p.reference||p.supplierName,purchaseId:id,supplierId:p.supplierId,locationId:"supplier_transit",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
    tx.update(ref,{status:"in_transit",dispatchedAt:serverTimestamp(),dispatchedBy:auth.currentUser.uid,payableAmount:p.ownershipStatus==="on_dispatch"?total:0,payablePaidAmount:p.ownershipStatus==="on_dispatch"?paid:0,advanceApplied:p.ownershipStatus==="on_dispatch"?paid:0,balance:p.ownershipStatus==="on_dispatch"?Math.max(0,total-paid):0,paymentStatus:total<=paid?"paid":paid>0?"partial":"credit"});
    if(opening.exists()&&p.ownershipStatus==="on_dispatch"&&total>0)tx.set(financeRef,{type:"supplier_stock_in_transit",description:"Supplier goods dispatched · "+p.productName,reference:p.reference||"",supplierId:p.supplierId,supplierName:p.supplierName,purchaseId:id,effectiveDate:new Date().toISOString().slice(0,10),amount:total,paidAmount:paid,balance:Math.max(0,total-paid),lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   });
