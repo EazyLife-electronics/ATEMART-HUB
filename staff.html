@@ -231,10 +231,15 @@ async function confirmMyStockReceipt(id){
 }
 function watchMyStock(){
  unsubStock.forEach(fn=>fn());unsubStock=[];
- getDocs(collection(db,"products")).then(s=>{stockProducts=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();}).catch(e=>{$("myStockRows").textContent="Could not load product list: "+e.message;});
- unsubStock.push(onSnapshot(query(collection(db,"locationInventory"),where("ownerUid","==",current.uid)),s=>{stockBalances=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockRows").textContent="Could not load your stock. Ask admin to publish the latest stock-account rules. "+e.message;}));
- unsubStock.push(onSnapshot(query(collection(db,"stockTransfers"),where("toUid","==",current.uid)),s=>{stockTransfers=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load stock requests: "+e.message;}));
- unsubStock.push(onSnapshot(query(collection(db,"stockReceipts"),where("ownerUid","==",current.uid)),s=>{stockReceipts=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load receipt confirmations: "+e.message;}));
+ getDocs(collection(db,"products")).then(snap=>{
+  stockProducts=snap.docs.map(d=>({id:d.id,...d.data()}));
+  const options=stockProducts.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name||"Product")+' ('+esc(p.unit||"unit")+')</option>').join("");
+  $("stockRequestLines").innerHTML=stockLineHtml(options);
+  renderMyStock();
+  unsubStock.push(onSnapshot(query(collection(db,"locationInventory"),where("ownerUid","==",current.uid)),s=>{stockBalances=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockRows").textContent="Could not load your stock. Ask admin to publish the latest stock-account rules. "+e.message;}));
+  unsubStock.push(onSnapshot(query(collection(db,"stockTransfers"),where("toUid","==",current.uid)),s=>{stockTransfers=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load stock requests: "+e.message;}));
+  unsubStock.push(onSnapshot(query(collection(db,"stockReceipts"),where("ownerUid","==",current.uid)),s=>{stockReceipts=s.docs.map(d=>({id:d.id,...d.data()}));renderMyStock();},e=>{$("myStockTransfers").textContent="Could not load receipt confirmations: "+e.message;}));
+ }).catch(e=>{$("myStockRows").textContent="Could not load product list: "+e.message;});
  $("addStockLine").onclick=addStockRequestLine;
  $("stockRequestForm").onsubmit=async e=>{
   e.preventDefault();const items=[],seen=new Set();let invalid=false;
