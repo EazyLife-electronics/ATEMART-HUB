@@ -6,7 +6,7 @@ const money=n=>"₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:
 const METHODS={cash:"Cash",bank_transfer:"Bank transfer",pos:"POS",other:"Other"};
 const CASH={cash_on_hand:"Cash on hand",bank:"Bank",pos_clearing:"POS / card clearing",other_cash:"Other cash"};
 let claims=[],balances=[],remittances=[],stops=[],started=false;
-function stop(){stops.forEach(fn=>fn());stops=[];started=false;}
+function stop(){stops.forEach(fn=>fn());stops=[];started=false;claims=[];balances=[];remittances=[];}
 function render(){
  const pending=claims.filter(x=>x.status==="pending");
  const verified=claims.filter(x=>x.status==="verified");
