@@ -128,7 +128,7 @@ a.cta{display:block;text-align:center;background:var(--g);color:var(--on);border
  <form id="staffCollectionForm">
   <label for="staffCollectionOrder">Customer order</label><select id="staffCollectionOrder" required><option value="">Choose an approved order</option></select>
   <label for="staffCollectionAmount">Amount received (₦)</label><input id="staffCollectionAmount" type="number" min="0.01" step="0.01" required>
-  <label for="staffCollectionMethod">How did the customer pay you?</label><select id="staffCollectionMethod"><option value="cash">Cash</option><option value="bank_transfer">Bank transfer to business</option><option value="pos">POS</option><option value="other">Other</option></select>
+  <label for="staffCollectionMethod">How did the customer pay you?</label><select id="staffCollectionMethod"><option value="cash">Cash</option><option value="bank_transfer">Bank transfer to business</option><option value="pos">POS to business terminal</option><option value="other">Other</option></select>
   <label for="staffCollectionReference">Reference / note</label><input id="staffCollectionReference" maxlength="160" placeholder="Receipt, transfer reference or brief note">
   <button type="submit" id="staffCollectionSubmit">Submit for admin verification</button>
  </form>
