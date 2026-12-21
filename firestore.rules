@@ -265,6 +265,52 @@ service cloud.firestore {
     match /inventoryMovements/{movementId} {
       allow read, write: if isAdmin();
     }
+
+    // Salesperson stock is a separately accountable holding location. Staff can
+    // read only their own balance and submit requests / receipt confirmations.
+    match /stockLocations/{uid} {
+      allow get: if isAdmin() || (isStaffRole('salesman') && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /locationInventory/{balanceId} {
+      allow read: if isAdmin() || (isStaffRole('salesman') && resource.data.ownerUid == request.auth.uid);
+      allow write: if isAdmin();
+    }
+    match /stockTransfers/{transferId} {
+      allow get, list: if isAdmin()
+        || (isStaffRole('salesman') && (resource.data.get('toUid', null) == request.auth.uid
+          || resource.data.get('fromUid', null) == request.auth.uid));
+      allow create: if isAdmin()
+        || (isStaffRole('salesman')
+          && request.resource.data.keys().hasOnly(['type','fromLocationId','toLocationId','toUid','toName','items','status','requestNote','requestedByUid','requestedByName','requestedAt'])
+          && request.resource.data.type == 'issue'
+          && request.resource.data.fromLocationId == 'warehouse'
+          && request.resource.data.toLocationId == request.auth.uid
+          && request.resource.data.toUid == request.auth.uid
+          && request.resource.data.status == 'requested'
+          && request.resource.data.items is list
+          && request.resource.data.items.size() > 0
+          && request.resource.data.items.size() <= 30
+          && request.resource.data.requestedByUid == request.auth.uid
+          && request.resource.data.requestedAt == request.time);
+      allow update, delete: if isAdmin();
+    }
+    match /stockReceipts/{receiptId} {
+      allow get, list: if isAdmin()
+        || (isStaffRole('salesman') && resource.data.ownerUid == request.auth.uid);
+      allow create: if isStaffRole('salesman')
+        && request.resource.data.keys().hasOnly(['transferId','ownerUid','status','confirmedAt','confirmedByUid','items'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.confirmedByUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.confirmedAt == request.time
+        && request.resource.data.items is list
+        && exists(/databases/$(database)/documents/stockTransfers/$(request.resource.data.transferId))
+        && get(/databases/$(database)/documents/stockTransfers/$(request.resource.data.transferId)).data.status == 'in_transit'
+        && get(/databases/$(database)/documents/stockTransfers/$(request.resource.data.transferId)).data.toUid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
     match /suppliers/{supplierId} {
       allow read, write: if isAdmin();
     }
