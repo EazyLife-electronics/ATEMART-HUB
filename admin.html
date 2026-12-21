@@ -482,7 +482,7 @@ async function loadMisses() {
   $("missL").innerHTML = misses.map(m => {
     const guess = pIdx ? (searchProducts(pIdx, m.q).items[0] || {}).id : "";
     return `<div class="mq"><strong>“${esc(m.q)}”</strong><span class="mut">searched ${esc(m.count)}×</span>
-<select data-ms="${esc(m.id)}" aria-label="Product for ${esc(m.q)}"><option value="">Choose the product they meant…</option>${opts.replace(`value="${esc(guess || " ")}"`, `value="${esc(guess || " ")}" selected`)}</select>
+<select data-ms="${esc(m.id)}" aria-label="Product for ${esc(m.q)}"><option value="">Choose the product they meant…</option>${opts.replace(`value="${esc(guess || "")}"`, `value="${esc(guess || "")}" selected`)}</select>
 <button class="sec" data-ma="${esc(m.id)}">Add as keyword</button><button class="del" data-md="${esc(m.id)}">Dismiss</button></div>`;
   }).join("");
 }
