@@ -115,18 +115,21 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
         const ref=doc(db,"inventory",id), snap=await tx.get(ref), data=snap.exists()?snap.data():{};
         const before=number(data.quantityOnHand), delta=deduct?-qty:qty, after=before+delta;
         if(after<0)throw new Error("Insufficient stock for "+(items.find(i=>i.id===id)?.name||id)+". Available: "+before+", required: "+qty+". No stock or order status was changed.");
-        changes.push({id,ref,data,before,delta,after,qty});
+        changes.push({id,ref,data,before,delta,after,qty,unitCost:number(data.costPrice),costTotal:qty*number(data.costPrice)});
       }
     }
     for(const c of changes){
       const p=products.find(x=>x.id===c.id);
       tx.set(c.ref,{productId:c.id,productName:c.data.productName||p?.name||"",unit:c.data.unit||p?.unit||"unit",quantityOnHand:c.after,reorderLevel:c.data.reorderLevel==null?2:number(c.data.reorderLevel),costPrice:number(c.data.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
       const movement=doc(collection(db,"inventoryMovements"));
-      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      tx.set(movement,{productId:c.id,productName:c.data.productName||p?.name||items.find(i=>i.id===c.id)?.name||"",unit:c.data.unit||p?.unit||"unit",type:deduct?"sale":"order_reversal",quantity:c.delta,previousQty:c.before,newQty:c.after,unitCost:c.unitCost,totalCost:c.costTotal,reason:deduct?"Order approved":(next==="returned"?"Returned order; stock restored":"Approved order cancelled; stock restored"),reference:order.trackingCode||orderId,orderId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
     }
-    const depositTotal=oldStatus==="new"&&["confirmed","dispatched","delivered"].includes(next)?number(order.customerDepositTotal):0;
-    if(depositTotal>0)tx.set(financeRef,{type:"customer_deposit_release",description:"Apply customer advance · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:depositTotal,lines:[{account:"customer_deposits",debit:depositTotal,credit:0},{account:"sales_revenue",debit:0,credit:depositTotal}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
-    tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp()}:{}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
+    const saleRecognition=oldStatus==="new"&&["confirmed","dispatched","delivered"].includes(next);
+    const saleCost=deduct?changes.reduce((sum,c)=>sum+c.costTotal,0):number(order.inventoryCostTotal);
+    const depositTotal=saleRecognition?Math.min(number(order.total),number(order.customerDepositTotal??order.paymentTotal)):0;
+    if(saleRecognition){const revenue=number(order.total),receivable=Math.max(0,revenue-depositTotal);const lines=[];if(depositTotal>0)lines.push({account:"customer_deposits",debit:depositTotal,credit:0});if(receivable>0)lines.push({account:"accounts_receivable",debit:receivable,credit:0});if(revenue>0)lines.push({account:"sales_revenue",debit:0,credit:revenue});if(saleCost>0){lines.push({account:"expense_cogs",debit:saleCost,credit:0},{account:"inventory_asset",debit:0,credit:saleCost});}tx.set(financeRef,{type:"order_sale",description:"Approved sale · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:revenue,costOfGoods:saleCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
+    if(restore){const revenue=number(order.total),paid=Math.min(revenue,number(order.paymentTotal)),receivable=Math.max(0,revenue-paid),returnCost=number(order.inventoryCostTotal)||changes.reduce((sum,c)=>sum+c.costTotal,0);const lines=[];if(revenue>0)lines.push({account:"sales_returns",debit:revenue,credit:0});if(receivable>0)lines.push({account:"accounts_receivable",debit:0,credit:receivable});if(paid>0)lines.push({account:"customer_refund_payable",debit:0,credit:paid});if(returnCost>0)lines.push({account:"inventory_asset",debit:returnCost,credit:0},{account:"expense_cogs",debit:0,credit:returnCost});tx.set(financeRef,{type:"order_reversal",description:"Sales return / cancellation · "+(order.trackingCode||orderId),orderId,effectiveDate:new Date().toISOString().slice(0,10),amount:revenue,costOfGoods:returnCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
+    tx.update(orderRef,{status:next,...(deduct?{inventoryApplied:true,inventoryReturned:false,inventoryAppliedAt:serverTimestamp(),inventoryCostTotal:saleCost}:{}) ,...(restore?{inventoryReturned:true,inventoryReturnedAt:serverTimestamp()}: {})});
     tx.update(trackingRef,{status:next});
   });
 }
