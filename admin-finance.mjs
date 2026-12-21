@@ -94,12 +94,14 @@ function render(){
  const warnings=[];
  const allApprovedSales=orders.filter(approved).reduce((sum,o)=>sum+num(o.total),0);
  const uncostedStock=[...inventory.values()].filter(v=>num(v.quantityOnHand)>0&&num(v.costPrice)<=0).length;
+ const uncostedSales=transactions.filter(t=>t.type==="order_sale"&&num(t.amount)>0&&num(t.costOfGoods)<=0).length;
  if(!hasOpening)warnings.push("Enter opening cash and liability balances to establish a reliable starting point.");
  if(m.working<0)warnings.push("Negative working capital: short-term liabilities exceed current assets.");
  if(m.equity<0)warnings.push("Negative equity: recorded liabilities exceed recorded assets.");
  if(m.cashTotal<=0)warnings.push("No positive cash balance is recorded.");
  if(m.receivables>allApprovedSales*.5&&allApprovedSales>0)warnings.push("A large share of approved sales remains unpaid.");
- if(uncostedStock>0)warnings.push(uncostedStock+" stocked product record(s) have no cost price; inventory value and gross profit may be understated.");
+ if(uncostedStock>0)warnings.push(uncostedStock+" stocked product record(s) have no cost price; inventory value may be understated.");
+ if(uncostedSales>0)warnings.push(uncostedSales+" approved sale(s) had no recorded stock cost; gross profit is overstated until those costs are corrected.");
  const warningHtml=warnings.length?'<div class="card err"><strong>Items to review</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="card"><strong>Control checks</strong><p class="mut">No immediate balance-sheet warning from the figures currently recorded. Continue reconciling cash, stock and debts.</p></div>';
  panel.innerHTML=
  '<div class="card"><h2 style="margin-top:0">Finance &amp; business control</h2><p class="mut">Accrual-oriented management view. Sales and receivables come from approved orders; stock is valued using current recorded cost; cash and manual financial movements come from the finance ledger. Estimates are labelled.</p><div class="acts"><button type="button" class="sec" id="fnRefresh">Refresh figures</button><button type="button" class="sec" id="fnCsv">Export financial snapshot CSV</button><button type="button" class="sec" id="fnPdf">Preview / save financial report PDF</button></div></div>'+
