@@ -157,7 +157,7 @@ function drawDynamic(){
  if(type==="liability_payment"&&$("fnLiability")){const sync=()=>{const w=$("fnPurchaseWrap");if(w)w.hidden=$("fnLiability").value!=="supplier_payable";};$("fnLiability").onchange=sync;sync();}
 }
 async function saveOpening(e){
- e.preventDefault();if(!loaded.orders||!loaded.inventory){alertDialog("Wait for orders and inventory to finish loading before setting opening balances.");return;}if(opening){alertDialog("Opening balances have already been established. Use an adjustment transaction for corrections.");return;}
+ e.preventDefault();if(Object.values(loaded).some(v=>!v)){alertDialog("Wait for all orders, finance, supplier, warehouse and salesperson stock records to finish loading before setting opening balances.");return;}if(opening){alertDialog("Opening balances have already been established. Use an adjustment transaction for corrections.");return;}
  const data={asOfDate:$("fnOpenDate").value,cash_on_hand:num($("fnOpenCash").value),bank:num($("fnOpenBank").value),pos_clearing:num($("fnOpenPos").value),other_cash:num($("fnOpenOther").value),supplierPayable:num($("fnOpenSupplier").value),loanPayable:num($("fnOpenLoan").value),otherPayable:num($("fnOpenLiability").value),taxPayable:num($("fnOpenTax").value),supplierAdvances:num($("fnOpenSupplierAdvances").value),customerDeposits:num($("fnOpenDeposits").value),customerRefundPayable:num($("fnOpenRefunds").value),fixedAssets:num($("fnOpenFixed").value),otherAssets:num($("fnOpenAssets").value),inventoryValue:metrics().operationalStock,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid};
  const total=Object.values(data).filter(x=>typeof x==="number").reduce((s,x)=>s+x,0);
  if(!data.asOfDate){alertDialog("Choose the opening date.");return;}
