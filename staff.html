@@ -122,6 +122,17 @@ a.cta{display:block;text-align:center;background:var(--g);color:var(--on);border
 
 <div id="pPerf" hidden>
 <div id="salesDash" class="card" style="margin-top:16px"><h2 style="margin-top:0">My performance</h2><p class="mut">Your sales and customer activity will appear here.</p></div>
+<div class="card" id="staffCollectionCard" style="margin-top:14px">
+ <h3 style="margin-top:0">Submit customer collection</h3>
+ <p class="mut">Use this only after you have actually received money from a customer. This is a claim for admin verification; it does not mark the order paid immediately.</p>
+ <form id="staffCollectionForm">
+  <label for="staffCollectionOrder">Customer order</label><select id="staffCollectionOrder" required><option value="">Choose an approved order</option></select>
+  <label for="staffCollectionAmount">Amount received (₦)</label><input id="staffCollectionAmount" type="number" min="0.01" step="0.01" required>
+  <label for="staffCollectionMethod">How did the customer pay you?</label><select id="staffCollectionMethod"><option value="cash">Cash</option><option value="bank_transfer">Bank transfer to business</option><option value="pos">POS to business terminal</option><option value="other">Other</option></select>
+  <label for="staffCollectionReference">Reference / note</label><input id="staffCollectionReference" maxlength="160" placeholder="Receipt, transfer reference or brief note">
+  <button type="submit" id="staffCollectionSubmit">Submit for admin verification</button>
+ </form>
+ <h3>My collection submissions</h3><div id="staffCollectionHistory" class="mut">Loading collection history…</div>
 </div>
 </section>
 </div>
@@ -134,7 +145,7 @@ window.addEventListener("unhandledrejection", function(e){ var b=document.getEle
 </script>
 <script type="module">
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js?v=20261220c";
-import { collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, getDoc, setDoc, addDoc, updateDoc, onSnapshot, query, where, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold } from "./search.js?v=20261220s";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 import { confirmDialog, alertDialog, formDialog } from "./ui.js?v=20261221a";
@@ -144,12 +155,12 @@ import { getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-fir
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let current = null, me = null, clients = [], unsub = null, unsubDelivery = null, unsubSales = null, unsubStock = [], deliveryOrders = [], salesOrders = [], stockProducts = [], stockBalances = [], stockTransfers = [], stockTransfersOut = [], stockReceipts = [], editId = null, busy = false;
-let staffCatalogueProducts = [];
+let staffCatalogueProducts = [],staffCollections=[],unsubCollections=null;
 
 const show = id => ["login", "gate", "reqSec", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons || ""; show("gate"); }
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
-const stop = () => { if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } unsubStock.forEach(fn=>fn());unsubStock=[];deliveryOrders = []; salesOrders = []; stockProducts=[];stockBalances=[];stockTransfers=[];stockTransfersOut=[];stockReceipts=[]; };
+const stop = () => { if (unsubCollections) { unsubCollections(); unsubCollections = null; } staffCollections=[]; if (unsub) { unsub(); unsub = null; } if (unsubDelivery) { unsubDelivery(); unsubDelivery = null; } if (unsubSales) { unsubSales(); unsubSales = null; } unsubStock.forEach(fn=>fn());unsubStock=[];deliveryOrders = []; salesOrders = []; stockProducts=[];stockBalances=[];stockTransfers=[];stockTransfersOut=[];stockReceipts=[]; };
 
 // Phone numbers are stored as 234 + 10 digits, e.g. 2348031234567. Returns null when it cannot be a Nigerian number.
 function normPhone(raw) {
@@ -252,11 +263,43 @@ function watchMyStock(){
   catch(err){alertDialog("Could not submit stock request: "+err.message);}
  };
 }
+function watchStaffCollections(){
+ if(unsubCollections){unsubCollections();unsubCollections=null;}
+ if(!current||me?.role!=="salesman")return;
+ unsubCollections=onSnapshot(query(collection(db,"staffCollections"),where("staffUid","==",current.uid)),snap=>{
+  staffCollections=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+  renderStaffCollections();
+ },e=>{$("staffCollectionHistory").textContent="Could not load collection history: "+e.message;});
+}
+function renderStaffCollections(){
+ const select=$("staffCollectionOrder");if(!select)return;
+ const keep=select.value,eligible=salesOrders.filter(o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase())&&Math.max(0,Number(o.total||0)-Number(o.paymentTotal||0))>0);
+ select.innerHTML='<option value="">Choose an approved order</option>'+eligible.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.trackingCode||o.id)+' · '+esc(o.name||"Customer")+' · due ₦'+Math.max(0,Number(o.total||0)-Number(o.paymentTotal||0)).toLocaleString("en-NG")+'</option>').join("");
+ if(eligible.some(o=>o.id===keep))select.value=keep;
+ const labels={pending:"Awaiting admin verification",verified:"Verified · accepted",rejected:"Rejected",remitted:"Remitted"};
+ $("staffCollectionHistory").innerHTML=staffCollections.length?staffCollections.map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:8px 0"><div><strong>₦'+Number(x.amount||0).toLocaleString("en-NG")+'</strong><div class="mut">'+esc(x.orderCode||x.orderId)+' · '+esc(x.method||"")+' · '+esc(x.reference||"")+'</div></div><span class="bdg '+(x.status==="verified"||x.status==="remitted"?"ok":x.status==="rejected"?"bad":"warn")+'">'+esc(labels[x.status]||x.status)+'</span></div>').join(""):'No collection submissions yet.';
+}
+$("staffCollectionForm").onsubmit=async e=>{
+ e.preventDefault();const btn=$("staffCollectionSubmit"),orderId=$("staffCollectionOrder").value,amount=Math.round(Number($("staffCollectionAmount").value)*100)/100;
+ const order=salesOrders.find(o=>o.id===orderId),method=$("staffCollectionMethod").value,reference=$("staffCollectionReference").value.trim();
+ if(!order||!["confirmed","dispatched","delivered"].includes(String(order.status||"").toLowerCase())){alertDialog("Choose one of your approved orders.");return;}
+ const due=Math.max(0,Number(order.total||0)-Number(order.paymentTotal||0));
+ if(!Number.isFinite(amount)||amount<=0||amount>due+.01){alertDialog("Amount must be positive and no greater than the order's outstanding balance of ₦"+due.toLocaleString("en-NG")+".");return;}
+ if(!await confirmDialog({title:"Submit customer collection?",text:"You are confirming that you physically received ₦"+amount.toLocaleString("en-NG")+" for "+(order.trackingCode||order.id)+". Admin must verify it before the order is marked paid.",ok:"Submit collection"}))return;
+ btn.disabled=true;
+ try{
+  await addDoc(collection(db,"staffCollections"),{staffUid:current.uid,staffName:me.name||"Salesperson",orderId,orderCode:order.trackingCode||order.id,customerName:order.name||"",amount,method,reference,status:"pending",createdAt:serverTimestamp()});
+  $("staffCollectionForm").reset();renderStaffCollections();toast("Collection submitted for admin verification.");
+ }catch(err){alertDialog("Could not submit collection: "+err.message);}
+ finally{btn.disabled=false;}
+};
+
+
 function watchSalesPerformance() {
   if (unsubSales) { unsubSales(); unsubSales = null; }
   unsubSales = onSnapshot(query(collection(db, "orders"), where("salesmanId", "==", current.uid)), snap => {
     salesOrders = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-    renderSalesPerformance(); renderMyOrders();
+    renderSalesPerformance(); renderMyOrders(); renderStaffCollections();
   }, err => { $("salesDash").innerHTML = '<h2>My performance</h2><p class="err">Could not load your sales report. Ask the admin to publish the latest Firestore rules. '+esc(err.message)+'</p>'; });
 }
 function dateOf(v) { if(!v)return null; const d=typeof v.toDate==="function"?v.toDate():new Date(v); return Number.isNaN(d.getTime())?null:d; }
@@ -463,7 +506,7 @@ function startApp(role) {
   document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !allowedTabs.includes(b.dataset.tab); });
   $("stabs").hidden = allowedTabs.length < 2;
   staffTab(location.hash.slice(1));
-  if (role === "salesman") { watchClients(); watchSalesPerformance(); watchMyStock(); }     // watchClients() clears old listeners first
+  if (role === "salesman") { watchClients(); watchSalesPerformance(); watchMyStock(); watchStaffCollections(); }     // watchClients() clears old listeners first
   watchMyDeliveries();
   if (role === "salesman") setupCatalogueExports({getProducts:()=>staffCatalogueProducts,idsPrefix:"staff"});
   loadStaffCatalogue();
