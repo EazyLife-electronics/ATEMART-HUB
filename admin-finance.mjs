@@ -176,6 +176,7 @@ async function saveTransaction(e){
  if(!d.amount&&type!=="loan_repayment"){alertDialog("Enter an amount greater than zero.");return;}
  if(type==="loan_repayment"&&d.amount<=0){alertDialog("Enter principal and/or interest greater than zero.");return;}
  const lines=linesFor(type,d);if(!balanced(lines)){alertDialog("This entry does not balance. Nothing was saved.");return;}
+ if(type!=="cash_adjustment"){const balances=metrics().cash,delta={};lines.forEach(l=>{if(CASH[l.account])delta[l.account]=(delta[l.account]||0)+num(l.debit)-num(l.credit);});for(const [account,change] of Object.entries(delta)){if(change<0&&-change>num(balances[account])+.01){alertDialog("Insufficient recorded "+CASH[account]+" balance. Available: "+money(balances[account])+".");return;}}}
  if(type==="liability_payment"&&d.liabilityAccount==="loan_payable"&&d.amount>metrics().loanPayable){alertDialog("The payment exceeds the recorded loan balance.");return;}
  if(type==="liability_payment"&&d.liabilityAccount==="supplier_payable"&&d.amount>metrics().supplierPayable){alertDialog("The payment exceeds the recorded supplier balance.");return;}
  if(type==="loan_repayment"&&d.principal>metrics().loanPayable){alertDialog("The principal repayment exceeds the recorded outstanding loan balance.");return;}
