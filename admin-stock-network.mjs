@@ -99,15 +99,18 @@ async function receiveIssue(id){
    if(!receipt)throw new Error("No receipt confirmation from the salesperson was found.");
    const receiptRef=doc(db,"stockReceipts",receipt.id),receiptSnap=await tx.get(receiptRef);
    if(!receiptSnap.exists()||receiptSnap.data().status!=="pending"||receiptSnap.data().transferId!==id)throw new Error("The receipt confirmation has already been processed.");
+   const counted=receiptSnap.data().items||[],planned=new Map((t.items||[]).map(x=>[x.productId,x]));
+   if(counted.length!==planned.size||counted.some(x=>!planned.has(x.productId)||!Number.isInteger(Number(x.qty))||Number(x.qty)<0||Number(x.qty)>num(planned.get(x.productId).qty)))throw new Error("Receipt counts do not match the dispatched products or quantities.");
    const changes=[];
-   for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
+   for(const line of counted){if(num(line.qty)<=0)continue;const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
    for(const c of changes){
     const line=c.line,before=num(c.v.quantityOnHand),qty=num(line.qty),incomingCost=num(line.unitCost),oldCost=num(c.v.costPrice),after=before+qty,averageCost=after>0?((before*oldCost)+(qty*incomingCost))/after:incomingCost;
     tx.set(c.ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:averageCost,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});
     const m=doc(collection(db,"inventoryMovements"));
-    tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:incomingCost,totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+    tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:incomingCost,totalCost:qty*incomingCost,reason:"Salesperson confirmed actual quantity received",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
    }
-   tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid});
+   const discrepancy=counted.filter(x=>num(x.qty)<num(planned.get(x.productId).qty)).map(x=>({productId:x.productId,productName:x.productName,expected:num(planned.get(x.productId).qty),received:num(x.qty),short:num(planned.get(x.productId).qty)-num(x.qty)}));
+   tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid,receivedItems:counted,receiptDiscrepancy:discrepancy});
    tx.update(receiptRef,{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
   });toast("Stock received into salesperson inventory.");
  }catch(e){alertDialog(e.message||"Could not confirm receipt.");}
