@@ -229,7 +229,7 @@ import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=202612
 import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221c";
 import { initThemeManager } from "./admin-theme-manager.mjs?v=20261221a";
 import { initFinance } from "./admin-finance.mjs?v=20261222i";
-import { initStaffCash } from "./admin-staff-cash.mjs?v=20261222a";
+import { initStaffCash, stopStaffCash } from "./admin-staff-cash.mjs?v=20261222b";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
@@ -242,7 +242,7 @@ function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = but
 
 onAuthStateChanged(auth, u => {
   current = u; $("out").hidden = !u;
-  if (u) check(u); else { if (unsubOrders) { unsubOrders(); unsubOrders = null; } if (unsubStaff) { unsubStaff(); unsubStaff = null; } if (unsubClients) { unsubClients(); unsubClients = null; } show("login"); }
+  if (u) check(u); else { if (unsubOrders) { unsubOrders(); unsubOrders = null; } if (unsubStaff) { unsubStaff(); unsubStaff = null; } if (unsubClients) { unsubClients(); unsubClients = null; } stopStaffCash(); show("login"); }
 });
 document.addEventListener("auth-profile", () => { if (current) check(current); });
 
