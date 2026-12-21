@@ -159,7 +159,8 @@ async function saveTransaction(e){
  if(type==="loan_repayment"&&d.principal>metrics().loanPayable){alertDialog("The principal repayment exceeds the recorded outstanding loan balance.");return;}
  if(type==="liability_payment"&&d.liabilityAccount==="other_payable"&&d.amount>metrics().otherPayable){alertDialog("The payment exceeds the recorded other-liability balance.");return;}
  if(type==="liability_payment"&&d.liabilityAccount==="tax_payable"&&d.amount>metrics().taxPayable){alertDialog("The payment exceeds the recorded tax liability.");return;}
- if(type==="liability_payment"&&d.liabilityAccount==="customer_deposits"&&d.amount>metrics().customerDeposits){alertDialog("The refund exceeds recorded customer deposits.");return;}\n if(type==="liability_payment"&&d.liabilityAccount==="customer_refund_payable"&&d.amount>metrics().customerRefundPayable){alertDialog("The refund exceeds recorded customer refunds owed.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="customer_deposits"&&d.amount>metrics().customerDeposits){alertDialog("The refund exceeds recorded customer deposits.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="customer_refund_payable"&&d.amount>metrics().customerRefundPayable){alertDialog("The refund exceeds recorded customer refunds owed.");return;}
  const btn=$("fnSave");btn.disabled=true;btn.textContent="Saving…";
  try{
   const ref=doc(collection(db,"financeTransactions"));
