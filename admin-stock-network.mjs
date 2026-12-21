@@ -9,13 +9,13 @@ const $ = id => document.getElementById(id);
 const money = n => "₦" + Number(n || 0).toLocaleString("en-NG", {maximumFractionDigits:2});
 const num = v => Math.max(0, Number(v) || 0);
 const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let products=[], warehouse=new Map(), staff=[], orders=[], locations=new Map(), balances=new Map(), transfers=[], receipts=[], stops=[], started=false, busy=new Set();
+let products=[], warehouse=new Map(), staff=[], orders=[], locations=new Map(), balances=new Map(), transfers=[], receipts=[], movements=[], stops=[], started=false, busy=new Set();
 
 const balanceId=(uid,pid)=>uid+"_"+pid;
 const locationName=uid=>staff.find(s=>s.id===uid)?.name||locations.get(uid)?.name||"Salesperson";
 function locationRows(uid){return products.map(p=>{const v=balances.get(balanceId(uid,p.id))||{};return {product:p,qty:num(v.quantityOnHand),cost:num(v.costPrice)};}).filter(x=>x.qty>0);}
 function warehouseQty(pid){return num(warehouse.get(pid)?.quantityOnHand);}
-function stopAll(){stops.forEach(fn=>fn());stops=[];started=false;products=[];warehouse=new Map();staff=[];locations=new Map();balances=new Map();orders=[];transfers=[];receipts=[];}
+function stopAll(){stops.forEach(fn=>fn());stops=[];started=false;products=[];warehouse=new Map();staff=[];locations=new Map();balances=new Map();orders=[];transfers=[];receipts=[];movements=[];}
 function toast(t){const el=$("toast");if(!el)return;el.textContent=t;el.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.hidden=true,2600);}
 
 async function ensureStaffLocations(rows){
@@ -44,6 +44,7 @@ function render(){
    '<div class="acts"><button class="sec" data-recall-all="'+esc(s.id)+'">Recall all stock</button></div></details>';
  }).join("")||'<p class="mut">No approved salespeople yet.</p>'+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Salesperson accountability</h2><p class="mut">Compare stock still in each salesperson’s custody with approved sales, recorded customer collections and customer credit outstanding.</p><div style="overflow:auto"><table><thead><tr><th>Salesperson</th><th>Units held</th><th>Stock at cost</th><th>Approved sales</th><th>Collected</th><th>Customer credit</th></tr></thead><tbody>'+accountability.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.units+'</td><td>'+money(x.stock)+'</td><td>'+money(x.sales)+'</td><td>'+money(x.collected)+'</td><td>'+money(x.credit)+'</td></tr>').join("")+'</tbody></table></div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Recent stock movement audit</h2><p class="mut">Every receipt, issue, sale, recall, return and adjustment is recorded against a product and holding location.</p>'+movements.slice(0,50).map(m=>'<div class="mq"><strong>'+esc(m.productName||"Product")+'</strong><span>'+((Number(m.quantity)>0?"+":"")+Number(m.quantity))+' '+esc(m.unit||"unit")+'</span><span>'+esc(m.locationId==="warehouse"||!m.locationId?"Main warehouse":locationName(m.locationId))+'</span><span class="mut">'+esc(m.reason||m.type||"Movement")+' · '+esc(m.reference||m.orderId||m.transferId||"")+'</span></div>').join("")+'</div>'+
  '<div class="card"><h2 style="margin-top:0">Stock requests</h2>'+transfers.filter(t=>t.status==="requested"||t.status==="approved"||t.status==="in_transit").map(t=>{
   const lines=(t.items||[]).map(x=>'<div class="mq"><span>'+esc(x.productName||"Product")+'</span><strong>'+num(x.qty)+' '+esc(x.unit||"unit")+'</strong></div>').join("");
   const actions=t.status==="requested"?'<button data-approve="'+esc(t.id)+'">Approve</button><button class="del" data-reject="'+esc(t.id)+'">Reject</button>':t.status==="approved"?(t.type==="recall"?'<button data-recall-dispatch="'+esc(t.id)+'">Dispatch recalled stock</button>':'<button data-dispatch="'+esc(t.id)+'">Dispatch from warehouse</button>'):t.status==="in_transit"?(t.type==="recall"?'<button data-recall-receive="'+esc(t.id)+'">Receive into warehouse</button>':(receipts.some(r=>r.transferId===t.id&&r.status==="pending")?'<button data-receive="'+esc(t.id)+'">Confirm receipt into salesperson stock</button>':'<span class="bdg warn">Awaiting salesperson receipt</span>')):'';
@@ -163,6 +164,7 @@ export function initStockNetwork(){
  stops.push(onSnapshot(collection(db,"staff"),s=>{staff=s.docs.map(d=>({id:d.id,...d.data()}));ensureStaffLocations(staff.filter(x=>x.role==="salesman"&&x.status==="approved")).catch(e=>console.error(e));render();}));
  stops.push(onSnapshot(collection(db,"stockLocations"),s=>{locations=new Map(s.docs.map(d=>[d.id,d.data()]));render();}));
  stops.push(onSnapshot(collection(db,"locationInventory"),s=>{balances=new Map(s.docs.map(d=>[d.id,d.data()]));render();}));
+ stops.push(onSnapshot(query(collection(db,"inventoryMovements"),orderBy("createdAt","desc")),s=>{movements=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
  stops.push(onSnapshot(query(collection(db,"stockTransfers"),orderBy("requestedAt","desc")),s=>{transfers=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
  stops.push(onSnapshot(collection(db,"stockReceipts"),s=>{receipts=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
 }
