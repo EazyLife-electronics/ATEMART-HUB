@@ -559,7 +559,7 @@ function apply(id, { force = false } = {}) {
   clearTheme();
   if (!id) { ls.del(KEY.css); return; }
   const e = effectiveEvent(id, settings); if (!e) return;
-  const root = document.documentElement, full = state.surface === "shop" || !!state.preview;
+  const root = document.documentElement, full = true;
   ensureUiCss();
   const st = document.createElement("style"); st.id = "fest-vars"; st.textContent = eventCss(e); document.head.appendChild(st);
   root.dataset.fest = id; state.activeId = id;
