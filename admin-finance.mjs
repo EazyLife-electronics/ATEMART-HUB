@@ -71,7 +71,7 @@ function metrics(){
  const otherAssets=Math.max(0,num(opening?.otherAssets)+accountNet("other_assets"));
  const assets=cashTotal+stock+receivables+fixedAssets+otherAssets;
  const equity=assets-liabilities;
- const gross=sales-cogs, net=gross-expenses+otherIncome;
+ const gross=sales-cogs, net=gross-expenses+otherIncome;\n const ownerCapital=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_capital"?num(l.credit)-num(l.debit):0),0),0);\n const ownerDrawings=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="owner_drawings"?num(l.debit)-num(l.credit):0),0),0);\n const retainedEquity=equity-ownerCapital+ownerDrawings;
  const currentLiabilities=supplierPayable+otherPayable+taxPayable+loanPayable+customerDeposits+customerRefundPayable;
  const currentAssets=cashTotal+stock+receivables;
  const working=currentAssets-currentLiabilities;
@@ -81,13 +81,13 @@ function metrics(){
  const grossMargin=sales>0?gross/sales*100:null,netMargin=sales>0?net/sales*100:null;
  const monthAgo=new Date();monthAgo.setDate(monthAgo.getDate()-30);
  const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
- const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;
+ const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;\n const recentCogs=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);\n const stockCover=recentCogs>0?stock/(recentCogs/30):null;
  const now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),cashCodes=new Set(Object.keys(CASH));
- const cashFlow=transactions.filter(t=>{const d=dateOf(t.effectiveDate);return d&&d>=monthStart;}).reduce((a,t)=>{(t.lines||[]).forEach(l=>{if(cashCodes.has(l.account)){a.in+=num(l.debit);a.out+=num(l.credit);}});return a;},{in:0,out:0});
+ const cashFlow=transactions.filter(t=>{const d=dateOf(t.effectiveDate);return t.type!=="transfer"&&d&&d>=monthStart;}).reduce((a,t)=>{(t.lines||[]).forEach(l=>{if(cashCodes.has(l.account)){a.in+=num(l.debit);a.out+=num(l.credit);}});return a;},{in:0,out:0});
  const ageBuckets=()=>({current:0,days31:0,days61:0});
  const customerAging=ageBuckets();orders.filter(approved).forEach(o=>{const bal=Math.max(0,num(o.total)-num(o.paymentTotal)),d=dateOf(o.createdAt);if(!bal)return;const age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;customerAging[age<=30?"current":age<=60?"days31":"days61"]+=bal;});
  const supplierAging=ageBuckets();purchases.filter(p=>num(p.balance)>0).forEach(p=>{const d=dateOf(p.createdAt),age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;supplierAging[age<=30?"current":age<=60?"days31":"days61"]+=num(p.balance);});
- return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,customerDeposits,customerRefundPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover,cashFlow,customerAging,supplierAging,expenseBreakdown};
+ return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,customerDeposits,customerRefundPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover,cashFlow,customerAging,supplierAging,expenseBreakdown,ownerCapital,ownerDrawings,retainedEquity,stockCover};
 }
 function render(){
  const panel=$("fn");if(!panel)return;
