@@ -56,7 +56,7 @@ function metrics(){
  const salespersonStockValue=[...locationInventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
  const internalTransitStockValue=stockTransfers.filter(t=>t.type==="issue"&&t.status==="in_transit").reduce((s,t)=>s+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);
  const supplierTransitStockValue=purchases.filter(p=>p.purchaseType==="supplier_order"&&(p.status==="in_transit"||p.status==="part_received")&&p.ownershipStatus==="on_dispatch").reduce((s,p)=>s+Math.max(0,num(p.quantity)-num(p.quantityReceived))*num(p.unitCost),0);
- const supplierAdvanceAsset=purchases.filter(p=>p.purchaseType==="supplier_order").reduce((s,p)=>s+Math.max(0,num(p.paidAmount)-num(p.advanceApplied)),0);
+ const openingDate=opening?.asOfDate?new Date(opening.asOfDate+"T00:00:00"):new Date(0);\n const supplierAdvanceAsset=num(opening?.supplierAdvances)+purchases.filter(p=>p.purchaseType==="supplier_order"&&dateOf(p.createdAt)&&dateOf(p.createdAt)>=openingDate).reduce((s,p)=>s+Math.max(0,num(p.paidAmount)-num(p.advanceApplied)),0);
  const operationalStock=warehouseStockValue+salespersonStockValue+internalTransitStockValue+supplierTransitStockValue;
  const stock=opening?num(opening.inventoryValue)+accountNet("inventory_asset"):operationalStock;
  const stockVariance=operationalStock-stock;
