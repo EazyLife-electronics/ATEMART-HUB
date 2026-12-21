@@ -87,9 +87,18 @@ async function receiveIssue(id){
  if(!ok)return;
  try{
   await runTransaction(db,async tx=>{
-   const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);if(!snap.exists()||snap.data().status!=="in_transit")throw new Error("This transfer is no longer awaiting receipt.");
-   const t=snap.data(),receipt=receipts.find(r=>r.transferId===id&&r.status==="pending");if(!receipt)throw new Error("No receipt confirmation from the salesperson was found.");
-   for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref),v=ss.exists()?ss.data():{},before=num(v.quantityOnHand),qty=num(line.qty);tx.set(ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:before+qty,costPrice:num(line.unitCost),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:before+qty,unitCost:num(line.unitCost),totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});}
+   const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);
+   if(!snap.exists()||snap.data().status!=="in_transit")throw new Error("This transfer is no longer awaiting receipt.");
+   const t=snap.data(),receipt=receipts.find(r=>r.transferId===id&&r.status==="pending");
+   if(!receipt)throw new Error("No receipt confirmation from the salesperson was found.");
+   const changes=[];
+   for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
+   for(const c of changes){
+    const line=c.line,before=num(c.v.quantityOnHand),qty=num(line.qty);
+    tx.set(c.ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:before+qty,costPrice:num(line.unitCost),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});
+    const m=doc(collection(db,"inventoryMovements"));
+    tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:before+qty,unitCost:num(line.unitCost),totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+   }
    tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid});
    tx.update(doc(db,"stockReceipts",receipt.id),{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
   });toast("Stock received into salesperson inventory.");
