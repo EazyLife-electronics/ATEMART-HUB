@@ -113,7 +113,7 @@ export async function updateOrderStatusWithInventory(orderId,newStatus) {
     }
     const deduct=["confirmed","dispatched","delivered"].includes(next) && !["confirmed","dispatched","delivered"].includes(oldStatus) && order.inventoryApplied!==true;
     const restore=["cancelled","returned"].includes(next) && order.inventoryApplied===true && order.inventoryReturned!==true;
-    const stockOwnerUid=String(order.salesmanId||order.createdByUid||""),sourceIsSalesman=!!stockOwnerUid;
+    const stockOwnerUid=String(order.salesmanId||""),sourceIsSalesman=!!stockOwnerUid;
     const changes=[];
     if(deduct||restore){
       for(const [id,qty] of grouped){
