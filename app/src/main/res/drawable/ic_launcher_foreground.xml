@@ -10,14 +10,14 @@
         android:translateX="21"
         android:translateY="19">
         <path
-            android:fillColor="#23852B"
+            android:fillColor="#087A32"
             android:pathData="M38,8 L50,4 L66,20 L55,25 Z" />
         <path
-            android:fillColor="#23852B"
+            android:fillColor="#087A32"
             android:fillType="evenOdd"
             android:pathData="M60,30 L100,116 H80 L71.6,98 H48.4 L40,116 H20 Z M60,73 L65.1,84 H54.9 Z" />
         <path
-            android:fillColor="#F26522"
+            android:fillColor="#FF7900"
             android:pathData="M8,104 C20,68 70,42 114,50 C76,60 38,76 22,108 Z" />
     </group>
 </vector>
