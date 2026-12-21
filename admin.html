@@ -228,7 +228,7 @@ import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221c";
 import { initThemeManager } from "./admin-theme-manager.mjs?v=20261221a";
-import { initFinance } from "./admin-finance.mjs?v=20261222h";
+import { initFinance } from "./admin-finance.mjs?v=20261222i";
 import { initStaffCash } from "./admin-staff-cash.mjs?v=20261222a";
 
 window.__atemartAdminStarted = true;
@@ -537,8 +537,7 @@ function showPhotoPreviews() {
 }
 $("photoFiles").onchange = () => {
   const files = Array.from($("photoFiles").files || []);
-  const existing = $("im").value.split("
-").map(s => s.trim()).filter(Boolean);
+  const existing = $("im").value.split("\n").map(s => s.trim()).filter(Boolean);
   if (files.length + existing.length > 6) {
     $("uploadStatus").textContent = "There is room for " + Math.max(0, 6 - existing.length) + " more photo(s).";
     $("photoFiles").value = ""; selectedPhotoFiles = []; showPhotoPreviews(); return;
@@ -554,8 +553,7 @@ $("photoFiles").onchange = () => {
 async function doUpload() {
   if (!current || !current.emailVerified) throw new Error("Sign in with a verified admin account first.");
   if (!selectedPhotoFiles.length) return 0;
-  const existing = $("im").value.split("
-").map(s => s.trim()).filter(Boolean);
+  const existing = $("im").value.split("\n").map(s => s.trim()).filter(Boolean);
   if (existing.length + selectedPhotoFiles.length > 6) throw new Error("A product can have up to 6 photos.");
   $("uploadStatus").textContent = "Checking admin access…";
   const idToken = await current.getIdToken();
@@ -582,8 +580,7 @@ async function doUpload() {
     if (!response.ok || !result.url) throw new Error(result.message || "ImageKit upload failed.");
     uploaded.push(result.url);
   }
-  $("im").value = [...existing, ...uploaded].join("
-");
+  $("im").value = [...existing, ...uploaded].join("\n");
   selectedPhotoFiles = []; $("photoFiles").value = ""; showPhotoPreviews(); renderAttachedImagePreviews();
   $("uploadStatus").textContent = uploaded.length + " photo(s) uploaded.";
   return uploaded.length;
@@ -606,8 +603,7 @@ function renderAttachedImagePreviews() {
   const host = $("savedImagePreview");
   if (!host) return;
   host.replaceChildren();
-  const urls = $("im").value.split("
-").map(x => x.trim()).filter(Boolean).slice(0, 6);
+  const urls = $("im").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 6);
   if (!urls.length) {
     const note = document.createElement("span");
     note.textContent = "No product photos selected yet.";
@@ -714,12 +710,10 @@ function openMediaPicker() {
   loadMediaPicker();
 }
 function applyMediaPickerSelection() {
-  const existing = $("im").value.split("
-").map(x => x.trim()).filter(Boolean);
+  const existing = $("im").value.split("\n").map(x => x.trim()).filter(Boolean);
   const combined = [...existing];
   mediaPickerSelected.forEach(url => { if (!combined.includes(url) && combined.length < 6) combined.push(url); });
-  $("im").value = combined.join("
-");
+  $("im").value = combined.join("\n");
   renderAttachedImagePreviews();
   closeMediaPicker();
 }
@@ -790,8 +784,7 @@ $("f").onsubmit = async e => {
   if (saving) return;
   const tr = checkTiers();
   if (tr.error) { $("ferr").textContent = tr.error; return; }
-  if (tr.warn.length && !(await confirmDialog({ title: "Check these prices", text: tr.warn.join("
-"), ok: "Save anyway" }))) return;
+  if (tr.warn.length && !(await confirmDialog({ title: "Check these prices", text: tr.warn.join("\n"), ok: "Save anyway" }))) return;
   saving = true; $("fs").disabled = true; $("fs").textContent = "Saving…"; $("ferr").textContent = "";
   try {
     if (selectedPhotoFiles.length) {          // photos picked but not uploaded yet: upload them now, so they are never lost
@@ -800,8 +793,7 @@ $("f").onsubmit = async e => {
       catch (x) { $("ferr").textContent = (x.message || "Photo upload failed.") + " Nothing was saved."; return; }
       $("ferr").textContent = "";
     }
-    const images = $("im").value.split("
-").map(s => s.trim()).filter(Boolean).slice(0, 6);
+    const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
     if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
     const searchTerms = $("sk").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30);
     const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers: tr.tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), searchTerms, inStock: $("st").checked, pricingMode: $("pk").checked ? "pack" : "tier" };
@@ -832,8 +824,7 @@ $("pl").onclick = async e => {
     $("nm").value = p.name; $("ct").value = p.category; $("un").value = p.unit;
     renderTiers(p.tiers);
     $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false; $("pk").checked = p.pricingMode === "pack"; packPreview();
-    $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("
-");
+    $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("\n");
     $("de").value = p.description || ""; $("sk").value = Array.isArray(p.searchTerms) ? p.searchTerms.join(", ") : (p.searchTerms || ""); renderAttachedImagePreviews();
     $("ft").textContent = "Edit product"; openForm();
   }
@@ -1114,9 +1105,7 @@ $("ol").onchange = async e => {
   const code = e.target.dataset.s; if (!code) return;
   const next = e.target.value, order = orders.find(o => o.id === code);
   if (!order || next === order.status) return;
-  const ok = await confirmDialog({ title: `Change to “${SLABEL[next] || next}”?`, text: `${order.name} · ${nf(order.total)} · ${order.trackingCode || code}
-
-${CONFIRM_TEXT[next] || ""}`, ok: CONFIRM_OK[next] || "Yes, change it", danger: next === "cancelled" || next === "returned" });
+  const ok = await confirmDialog({ title: `Change to “${SLABEL[next] || next}”?`, text: `${order.name} · ${nf(order.total)} · ${order.trackingCode || code}\n\n${CONFIRM_TEXT[next] || ""}`, ok: CONFIRM_OK[next] || "Yes, change it", danger: next === "cancelled" || next === "returned" });
   if (!ok) { renderOrders(); return; }
   e.target.disabled = true;
   try { await updateOrderStatusWithInventory(code, next); toast("Order updated"); }
