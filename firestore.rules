@@ -272,6 +272,14 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Private accounting records. Only approved admins can read or write these financial records.
+    match /financeTransactions/{transactionId} {
+      allow read, write: if isAdmin();
+    }
+    match /financeSettings/{settingId} {
+      allow read, write: if isAdmin() && settingId == "openingBalances";
+    }
+
     match /clients/{clientId} {
       // get also works for a phone nobody has registered yet, so a salesman can check for a duplicate.
       allow get: if isAdmin()
