@@ -1,5 +1,5 @@
 import { auth, db } from "./auth.js";
-import { collection, doc, getDocs, onSnapshot, query, orderBy, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, getDoc, getDocs, onSnapshot, query, orderBy, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { alertDialog, confirmDialog } from "./ui.js?v=20261221a";
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
@@ -22,11 +22,14 @@ function render(){
  $("staffRemitHistory").innerHTML=remittances.length?remittances.slice(0,50).map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:7px 0"><div><strong>'+esc(x.staffName||"Salesperson")+' · '+money(x.amount)+'</strong><div class="mut">Received into '+esc(CASH[x.cashAccount]||x.cashAccount||"account")+' · '+esc(x.reference||"No reference")+(x.receivedAt?.toDate?" · "+x.receivedAt.toDate().toLocaleString():"")+'</div></div><span class="bdg ok">Recorded</span></div>').join(""):'<p class="mut">No remittances recorded yet.</p>';
 }
 async function verify(id){
- const claimRef=doc(db,"staffCollections",id);
+ const claimRef=doc(db,"staffCollections",id),initialClaim=await getDoc(claimRef);
+ if(!initialClaim.exists())throw new Error("Collection claim no longer exists.");
+ const initialOrderId=initialClaim.data().orderId;
+ if(!initialOrderId)throw new Error("Collection claim has no linked order.");
  // Read any legacy payment entries before the transaction. The order document
  // is re-read inside the transaction and acts as the concurrency lock; once a
  // concurrent payment writes paymentTotal, a retry uses that canonical total.
- const claimSnap=await getDocs(collection(db,"orders",(claims.find(x=>x.id===id)||{}).orderId||"__missing__","payments"));
+ const claimSnap=await getDocs(collection(db,"orders",initialOrderId,"payments"));
  const legacyPaid=claimSnap.docs.reduce((sum,d)=>sum+Math.max(0,Number(d.data().amount)||0),0);
  const legacyRefunded=claimSnap.docs.reduce((sum,d)=>sum+Math.max(0,Number(d.data().refundAmount)||0),0);
  await runTransaction(db,async tx=>{
