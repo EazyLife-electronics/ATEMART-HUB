@@ -34,11 +34,11 @@ async function verify(id){
   if(amount<=0||amount>due+.01)throw new Error("The amount now exceeds the order's outstanding balance. Review the order before proceeding.");
   if(!fs.exists())throw new Error("Establish the finance opening position before verifying collections.");
   const payRef=doc(collection(db,"orders",c.orderId,"payments")),journalRef=doc(collection(db,"financeTransactions"));
-  const cashBalance=bs.exists()?Number(bs.data().balance)||0:0;
-  tx.set(payRef,{amount,method:c.method||"other",reference:c.reference||"",note:"Verified salesperson collection",receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:auth.currentUser.uid,collectedByUid:c.staffUid,collectionClaimId:id});
+  const method=c.method||"other",heldByStaff=method==="cash"||method==="other",cashAccount=method==="bank_transfer"?"bank":method==="pos"?"pos_clearing":"staff_cash_custody",cashBalance=bs.exists()?Number(bs.data().balance)||0:0;
+  tx.set(payRef,{amount,method,reference:c.reference||"",note:"Verified salesperson collection",receivedAt:serverTimestamp(),createdAt:serverTimestamp(),recordedByUid:auth.currentUser.uid,collectedByUid:c.staffUid,collectionClaimId:id});
   tx.update(orderRef,{paymentTotal:paid+amount,paymentBalance:Math.max(0,due-amount),paymentStatus:due-amount<=0?"paid":"partial",paymentUpdatedAt:serverTimestamp()});
-  tx.set(balanceRef,{staffUid:c.staffUid,staffName:c.staffName||"Salesperson",balance:cashBalance+amount,updatedAt:serverTimestamp(),updatedByUid:auth.currentUser.uid},{merge:true});
-  tx.set(journalRef,{type:"staff_collection_verified",description:"Verified customer collection · "+(c.orderCode||c.orderId),reference:c.reference||"",orderId:c.orderId,staffUid:c.staffUid,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount:"staff_cash_custody",lines:[{account:"staff_cash_custody",debit:amount,credit:0},{account:"accounts_receivable",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
+  if(heldByStaff)tx.set(balanceRef,{staffUid:c.staffUid,staffName:c.staffName||"Salesperson",balance:cashBalance+amount,updatedAt:serverTimestamp(),updatedByUid:auth.currentUser.uid},{merge:true});
+  tx.set(journalRef,{type:"staff_collection_verified",description:"Verified customer collection · "+(c.orderCode||c.orderId),reference:c.reference||"",orderId:c.orderId,staffUid:c.staffUid,effectiveDate:new Date().toISOString().slice(0,10),amount,cashAccount,lines:[{account:cashAccount,debit:amount,credit:0},{account:"accounts_receivable",debit:0,credit:amount}],createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
   tx.update(claimRef,{status:"verified",verifiedAt:serverTimestamp(),verifiedByUid:auth.currentUser.uid});
  });
 }
