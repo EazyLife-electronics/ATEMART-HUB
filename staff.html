@@ -326,8 +326,8 @@ function renderSalesPerformance() {
   const month=approved.filter(o=>{const d=dateOf(o.createdAt);return d&&d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
   const sum=a=>a.reduce((n,o)=>n+(Number(o.total)||0),0);
   const pending=salesOrders.filter(o=>o.status==="new").length;
-  const paid=approved.reduce((n,o)=>n+Math.max(0,Number(o.paymentTotal)||0),0);
-  const outstanding=approved.reduce((n,o)=>n+Math.max(0,(Number(o.total)||0)-(Number(o.paymentTotal)||0)),0);
+  const outstanding=approved.reduce((n,o)=>n+(o.paymentBalance!=null?Math.max(0,Number(o.paymentBalance)||0):Math.max(0,(Number(o.total)||0)-(Number(o.paymentTotal)||0))),0);
+  const paid=approved.reduce((n,o)=>n+Math.max(0,(Number(o.total)||0)-(o.paymentBalance!=null?Math.max(0,Number(o.paymentBalance)||0):Math.max(0,(Number(o.total)||0)-(Number(o.paymentTotal)||0)))),0);
   const customers=new Set(salesOrders.map(o=>o.clientId).filter(Boolean)).size;
   const top=new Map(); approved.forEach(o=>(o.items||[]).forEach(i=>{const k=i.id||i.name||"product",r=top.get(k)||{name:i.name||"Product",qty:0,sales:0};r.qty+=Number(i.qty)||0;r.sales+=Number(i.lineTotal)||((Number(i.qty)||0)*(Number(i.price)||0));top.set(k,r);}));
   const best=[...top.values()].sort((a,b)=>b.qty-a.qty).slice(0,5);

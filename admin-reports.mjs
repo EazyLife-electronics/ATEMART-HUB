@@ -26,8 +26,8 @@ function getRows(){
  const rows=orders.filter(o=>{if(!approved(o))return false;const d=asDate(o.createdAt);return d&&d>=start&&d<end;}).map(o=>{
   let cogs=0;const productCosts=[],snapshots=Array.isArray(o.inventoryCostSnapshot)?o.inventoryCostSnapshot:[];
   (o.items||[]).forEach(i=>{const id=String(i.id||""),qty=Number(i.qty)||0,snap=snapshots.find(x=>String(x.productId)===id),cost=snap?Number(snap.unitCost)||0:Number(inventory.get(id)?.costPrice)||0;cogs+=qty*cost;productCosts.push({id,name:i.name||"Product",qty,sales:Number(i.lineTotal)||qty*(Number(i.price)||0),cogs:qty*cost});});
-  const revenue=Number(o.total)||0,paid=Math.min(revenue,Math.max(0,Number(o.paymentTotal)||0));
-  return {order:o,date:asDate(o.createdAt),revenue,paid,balance:Math.max(0,revenue-paid),cogs,profit:revenue-cogs,productCosts};
+  const revenue=Number(o.total)||0,balance=o.paymentBalance==null?Math.max(0,revenue-Math.max(0,Number(o.paymentTotal)||0)):Math.max(0,Number(o.paymentBalance)||0),paid=Math.max(0,revenue-balance);
+  return {order:o,date:asDate(o.createdAt),revenue,paid,balance,cogs,profit:revenue-cogs,productCosts};
  });
  return {rows};
 }
