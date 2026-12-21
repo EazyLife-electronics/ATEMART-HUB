@@ -60,7 +60,7 @@ function metrics(){
  const operationalStock=warehouseStockValue+salespersonStockValue+internalTransitStockValue+supplierTransitStockValue;
  const stock=opening?num(opening.inventoryValue)+accountNet("inventory_asset"):operationalStock;
  const stockVariance=operationalStock-stock;
- const receivables=orders.filter(approved).reduce((s,o)=>{const total=num(o.total),paid=o.paymentTotal==null?0:num(o.paymentTotal);return s+Math.max(0,total-paid);},0);
+ const receivables=orders.filter(approved).reduce((s,o)=>{const total=num(o.total),balance=o.paymentBalance==null?Math.max(0,total-num(o.paymentTotal)):Math.max(0,num(o.paymentBalance));return s+balance;},0);
  const sales=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="sales_revenue"?num(l.credit)-num(l.debit):l.account==="sales_returns"?num(l.credit)-num(l.debit):0),0),0);
  const cogs=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
  const expenses=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")&&l.account!=="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
@@ -98,7 +98,7 @@ function metrics(){
  const now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),cashCodes=new Set(Object.keys(CASH));
  const cashFlow=transactions.filter(t=>{const d=dateOf(t.effectiveDate);return t.type!=="transfer"&&d&&d>=monthStart;}).reduce((a,t)=>{(t.lines||[]).forEach(l=>{if(cashCodes.has(l.account)){a.in+=num(l.debit);a.out+=num(l.credit);}});return a;},{in:0,out:0});
  const ageBuckets=()=>({current:0,days31:0,days61:0});
- const customerAging=ageBuckets();orders.filter(approved).forEach(o=>{const bal=Math.max(0,num(o.total)-num(o.paymentTotal)),d=dateOf(o.createdAt);if(!bal)return;const age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;customerAging[age<=30?"current":age<=60?"days31":"days61"]+=bal;});
+ const customerAging=ageBuckets();orders.filter(approved).forEach(o=>{const bal=o.paymentBalance==null?Math.max(0,num(o.total)-num(o.paymentTotal)):Math.max(0,num(o.paymentBalance)),d=dateOf(o.createdAt);if(!bal)return;const age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;customerAging[age<=30?"current":age<=60?"days31":"days61"]+=bal;});
  const supplierAging=ageBuckets();purchases.filter(p=>num(p.balance)>0).forEach(p=>{const d=dateOf(p.dueDate||p.createdAt),age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;supplierAging[age<=30?"current":age<=60?"days31":"days61"]+=num(p.balance);});
  return {cash,cashTotal,staffCashCustody,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,customerDeposits,customerRefundPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover,cashFlow,customerAging,supplierAging,expenseBreakdown,warehouseStockValue,salespersonStockValue,internalTransitStockValue,supplierTransitStockValue,supplierAdvanceAsset,ownerCapital,ownerDrawings,retainedEquity,stockCover,operationalStock,stockVariance};
 }
