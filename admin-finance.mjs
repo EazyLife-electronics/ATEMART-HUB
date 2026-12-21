@@ -204,7 +204,7 @@ function stop(){stops.forEach(f=>f());stops=[];started=false;orders=[];inventory
 onAuthStateChanged(auth,user=>{if(!user)stop();});
 export function initFinance(){
  if(started)return;started=true;
- const panel=$("fn");if(panel&&!focusHandlerBound){panel.addEventListener("focusout",e=>{const from=e.target.closest&&e.target.closest("#fnTxn,#fnOpening"),to=e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest("#fnTxn,#fnOpening");if(from&&!to&&renderPending)queueMicrotask(()=>render());},true);focusHandlerBound=true;}
+ const panel=$("fn");if(panel&&!focusHandlerBound){panel.addEventListener("focusout",e=>{const from=e.target.closest&&e.target.closest("#fnTxn,#fnOpening"),to=e.relatedTarget;if(from&&(!to||!panel.contains(to))&&renderPending)queueMicrotask(()=>render());},true);focusHandlerBound=true;}
  const watch=(ref,fn,label)=>stops.push(onSnapshot(ref,s=>fn(s),e=>{const p=$("fn");if(p)p.innerHTML='<div class="card err">Could not load '+esc(label)+': '+esc(e.message)+'</div>';}));
  watch(query(collection(db,"orders"),orderBy("createdAt","desc")),s=>{orders=s.docs.map(d=>({id:d.id,...d.data()}));render();},"orders");
  watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));render();},"inventory");
