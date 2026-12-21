@@ -1,6 +1,6 @@
 import { db } from "./auth.js";
 import { doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { initTheme, mountSwitch } from "./theme.js";
+import { initTheme, mountSwitch } from "./theme.js?v=20261221d";
 const ref=doc(db,"siteSettings","theme");
 const readTheme=async()=>{const s=await getDoc(ref);return s.exists()?s.data():null;};
 const path=location.pathname.toLowerCase();

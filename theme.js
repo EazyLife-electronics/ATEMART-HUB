@@ -587,7 +587,9 @@ function apply(id, { force = false } = {}) {
     if (e.sub) { const s = document.createElement("span"); s.textContent = e.sub; b.appendChild(s); }
     const x = document.createElement("button"); x.type = "button"; x.setAttribute("aria-label", "Close greeting"); x.textContent = "×";
     x.onclick = () => { if (!state.preview) ls.set(dayKey, "1"); b.remove(); }; b.appendChild(x);
-    document.body.prepend(b);
+    const pageHeader = document.querySelector(".w > .top");
+    if (pageHeader && (state.surface === "admin" || state.surface === "staff")) pageHeader.parentNode.insertBefore(b, pageHeader);
+    else document.body.prepend(b);
   }
   if (settings.effects && fxOn() && e.fx && e.fx !== "none") state.fx = startFx(e.fx, e, settings.intensity);
 }
