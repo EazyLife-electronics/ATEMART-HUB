@@ -604,6 +604,7 @@ function refresh(raw) {
   const r = resolveTheme(state.settings);
   apply(r.id, { force: true });
   renderSwitch();
+  try { state.onActiveChange?.(state.preview ? r.id : state.activeId); } catch (_) {}
 }
 
 /* ---- one-tap appearance switch (Auto -> Light -> Dark -> Auto) */
@@ -633,6 +634,7 @@ function renderSwitch() {
 
 export function initTheme(opts = {}) {
   if (!HAS_DOM) return null;
+  state.onActiveChange = typeof opts.onActiveChange === "function" ? opts.onActiveChange : null;
   state.surface = opts.surface || "shop";
   paintMode();
   if (!state.mq) { state.mq = matchMedia("(prefers-color-scheme: dark)"); state.mq.addEventListener && state.mq.addEventListener("change", () => { if (getMode() === "auto") { paintMode(); renderSwitch(); } }); }
