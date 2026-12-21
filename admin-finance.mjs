@@ -21,7 +21,7 @@ const EXPENSES = {
   other_expense:"Other operating expense"
 };
 const LIABILITY = {supplier_payable:"Supplier / trade payable",loan_payable:"Loans payable",other_payable:"Other liabilities",tax_payable:"Tax payable"};
-let orders=[], inventory=new Map(), transactions=[], purchases=[], suppliers=[], opening=null, stops=[], started=false;
+let orders=[], inventory=new Map(), transactions=[], purchases=[], suppliers=[], opening=null, stops=[], started=false, renderPending=false, focusHandlerBound=false;
 const approved=o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase());
 function dateOf(v){if(!v)return null;const d=typeof v.toDate==="function"?v.toDate():new Date(v);return Number.isNaN(d.getTime())?null:d;}
 function isoToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -91,6 +91,8 @@ function metrics(){
 }
 function render(){
  const panel=$("fn");if(!panel)return;
+ if(panel.contains(document.activeElement)&&document.activeElement.closest("#fnTxn,#fnOpening")){renderPending=true;return;}
+ renderPending=false;
  const m=metrics(),hasOpening=!!opening;
  const cashRows=Object.entries(CASH).map(([k,v])=>'<div class="mq"><strong>'+v+'</strong><span>'+money(m.cash[k])+'</span></div>').join("");
  const warnings=[];
@@ -202,6 +204,7 @@ function stop(){stops.forEach(f=>f());stops=[];started=false;orders=[];inventory
 onAuthStateChanged(auth,user=>{if(!user)stop();});
 export function initFinance(){
  if(started)return;started=true;
+ const panel=$("fn");if(panel&&!focusHandlerBound){panel.addEventListener("focusout",e=>{const from=e.target.closest&&e.target.closest("#fnTxn,#fnOpening"),to=e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest("#fnTxn,#fnOpening");if(from&&!to&&renderPending)queueMicrotask(()=>render());},true);focusHandlerBound=true;}
  const watch=(ref,fn,label)=>stops.push(onSnapshot(ref,s=>fn(s),e=>{const p=$("fn");if(p)p.innerHTML='<div class="card err">Could not load '+esc(label)+': '+esc(e.message)+'</div>';}));
  watch(query(collection(db,"orders"),orderBy("createdAt","desc")),s=>{orders=s.docs.map(d=>({id:d.id,...d.data()}));render();},"orders");
  watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));render();},"inventory");
