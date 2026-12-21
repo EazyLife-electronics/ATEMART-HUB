@@ -69,13 +69,13 @@ async function receiveGoods(id){
    const receivedTotal=num(current.quantityReceived)+qty,complete=receivedTotal>=num(current.quantity),value=qty*unitCost;
    tx.set(inventoryRef,{productId:current.productId,productName:current.productName,unit:current.unit,quantityOnHand:after,costPrice:avg,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
    tx.set(movementRef,{productId:current.productId,productName:current.productName,unit:current.unit,type:"supplier_transit_received",quantity:qty,previousQty:before,newQty:after,unitCost,totalCost:value,reason:"Supplier goods received into warehouse",reference:current.reference||current.supplierName,purchaseId:id,supplierId:current.supplierId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
-   if(current.ownershipStatus==="on_receipt"&&opening.exists()){
+   if(current.ownershipStatus==="on_receipt"){
     const advanceRemaining=Math.max(0,num(current.paidAmount)-num(current.advanceApplied)),advanceUse=Math.min(value,advanceRemaining),payableAdd=value-advanceUse,lines=[{account:"inventory_asset",debit:value,credit:0}];
     if(advanceUse>0)lines.push({account:"supplier_advances",debit:0,credit:advanceUse});
     if(payableAdd>0)lines.push({account:"supplier_payable",debit:0,credit:payableAdd});
-    tx.set(financeRef,{type:"supplier_stock_received",description:"Supplier goods received · "+current.productName,reference:current.reference||"",supplierId:current.supplierId,supplierName:current.supplierName,purchaseId:id,effectiveDate:new Date().toISOString().slice(0,10),amount:value,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
+    if(opening.exists())tx.set(financeRef,{type:"supplier_stock_received",description:"Supplier goods received · "+current.productName,reference:current.reference||"",supplierId:current.supplierId,supplierName:current.supplierName,purchaseId:id,effectiveDate:new Date().toISOString().slice(0,10),amount:value,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
     const payableAmount=num(current.payableAmount)+payableAdd,advanceApplied=num(current.advanceApplied)+advanceUse,payableBalance=Math.max(0,payableAmount-num(current.payablePaidAmount));
-    tx.update(purchaseRef,{quantityReceived:receivedTotal,advanceApplied,payableAmount,payablePaidAmount:num(current.payablePaidAmount),balance:payableBalance,status:complete?"received":"part_received",receivedAt:serverTimestamp(),lastReceiptNote:result.note||""});
+    tx.update(purchaseRef,{quantityReceived:receivedTotal,advanceApplied,payableAmount,payablePaidAmount:num(current.payablePaidAmount),balance:payableBalance,paymentStatus:payableBalance<=0?"paid":"partial",status:complete?"received":"part_received",receivedAt:serverTimestamp(),lastReceiptNote:result.note||""});
    }else{
     tx.update(purchaseRef,{quantityReceived:receivedTotal,status:complete?"received":"part_received",receivedAt:serverTimestamp(),lastReceiptNote:result.note||""});
    }
