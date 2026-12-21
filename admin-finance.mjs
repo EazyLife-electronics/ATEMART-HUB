@@ -84,7 +84,8 @@ function metrics(){
  const grossMargin=sales>0?gross/sales*100:null,netMargin=sales>0?net/sales*100:null;
  const monthAgo=new Date();monthAgo.setDate(monthAgo.getDate()-30);
  const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
- const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;\n const recentCogs=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
+ const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;
+ const recentCogs=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
  const stockCover=recentCogs>0?stock/(recentCogs/30):null;
  const now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),cashCodes=new Set(Object.keys(CASH));
  const cashFlow=transactions.filter(t=>{const d=dateOf(t.effectiveDate);return t.type!=="transfer"&&d&&d>=monthStart;}).reduce((a,t)=>{(t.lines||[]).forEach(l=>{if(cashCodes.has(l.account)){a.in+=num(l.debit);a.out+=num(l.credit);}});return a;},{in:0,out:0});
