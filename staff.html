@@ -212,7 +212,7 @@ function renderMyStock(){
  if(!$("stockRequestLines").dataset.ready){$("stockRequestLines").innerHTML=stockLineHtml(options);$("stockRequestLines").dataset.ready="1";}
  $("myStockTransfers").innerHTML=Array.from(new Map([...stockTransfers,...stockTransfersOut].map(t=>[t.id,t])).values()).sort((a,b)=>(b.requestedAt?.seconds||0)-(a.requestedAt?.seconds||0)).map(t=>{
   const hasReceipt=stockReceipts.some(r=>r.transferId===t.id&&["pending","accepted"].includes(r.status));
-  const receiptButton=t.status==="in_transit"&&!hasReceipt?'<button class="sec" data-stock-receive="'+esc(t.id)+'">Confirm I received this stock</button>':"";
+  const receiptButton=t.type==="issue"&&t.toUid===current.uid&&t.status==="in_transit"&&!hasReceipt?'<button class="sec" data-stock-receive="'+esc(t.id)+'">Confirm I received this stock</button>':"";
   return '<div class="card"><div class="item"><strong>'+esc(t.type==="recall"?"Stock return":"Warehouse replenishment")+'</strong><span class="bdg '+(t.status==="in_transit"?"warn":t.status==="rejected"?"bad":"ok")+'">'+esc(String(t.status||"").replace("_"," "))+'</span></div><div class="mut">'+esc(t.requestNote||"")+'</div>'+(t.items||[]).map(x=>'<div class="mq"><span>'+esc(x.productName||"Product")+'</span><strong>'+Number(x.qty)+' '+esc(x.unit||"unit")+'</strong></div>').join("")+receiptButton+'</div>';
  }).join("")||'<p class="mut">No stock requests or transfers yet.</p>';
  $("myStockTransfers").querySelectorAll("[data-stock-receive]").forEach(b=>b.onclick=()=>confirmMyStockReceipt(b.dataset.stockReceive));
@@ -224,8 +224,10 @@ async function confirmMyStockReceipt(id){
  if(!await confirmDialog({title:"Confirm stock received?",text:"Only confirm after physically counting the items received. Admin will review the receipt before this stock is added to your available balance.",ok:"I have received it"}))return;
  try{
   const existing=stockReceipts.find(r=>r.transferId===id&&r.status==="pending");if(existing){toast("Receipt confirmation is already awaiting review.");return;}
+  const counted=[];
+  for(const line of t.items||[]){const result=await formDialog({title:"Count received · "+(line.productName||"Product"),fields:[{name:"qty",label:"Actual quantity received (sent "+Number(line.qty)+")",type:"number",min:0,max:Number(line.qty),step:1,required:true}],ok:"Save count"});if(!result)return;const qty=Number(result.qty);if(!Number.isInteger(qty)||qty<0||qty>Number(line.qty)){alertDialog("Enter a whole-number quantity between zero and the dispatched quantity.");return;}counted.push({...line,qty});}
   const ref=doc(collection(db,"stockReceipts"));
-  await setDoc(ref,{transferId:id,ownerUid:current.uid,status:"pending",confirmedAt:serverTimestamp(),confirmedByUid:current.uid,items:t.items||[]});
+  await setDoc(ref,{transferId:id,ownerUid:current.uid,status:"pending",confirmedAt:serverTimestamp(),confirmedByUid:current.uid,items:counted});
   toast("Receipt submitted for admin review.");
  }catch(e){alertDialog("Could not confirm receipt: "+e.message);}
 }
