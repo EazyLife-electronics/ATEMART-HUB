@@ -26,12 +26,12 @@ function render() {
   const total = rows.reduce((s,x) => s+x.qty,0);
   panel.innerHTML =
     '<div class="two" style="margin-top:14px">' +
-      '<div class="card"><div class="mut">Units on hand</div><h2 style="margin:4px 0">' + total.toLocaleString() + '</h2></div>' +
-      '<div class="card"><div class="mut">Stock cost value</div><h2 style="margin:4px 0">' + money(value) + '</h2></div>' +
+      '<div class="card"><div class="mut">Warehouse units on hand</div><h2 style="margin:4px 0">' + total.toLocaleString() + '</h2></div>' +
+      '<div class="card"><div class="mut">Warehouse stock value at cost</div><h2 style="margin:4px 0">' + money(value) + '</h2></div>' +
       '<div class="card"><div class="mut">Low stock</div><h2 style="margin:4px 0">' + low + '</h2></div>' +
       '<div class="card"><div class="mut">Zero stock</div><h2 style="margin:4px 0">' + zero + '</h2></div>' +
     '</div>' +
-    '<div class="card"><h2 style="margin-top:0">Inventory</h2><p class="mut">Private admin records. Quantities are counted in each product’s existing unit. Public availability remains a separate manual switch.</p>' +
+    '<div class="card"><h2 style="margin-top:0">Main warehouse inventory</h2><p class="mut">This view is the main warehouse only. Salesperson and van holdings are managed separately in Stock network. Private admin records. Quantities are counted in each product’s existing unit. Public availability remains a separate manual switch.</p>' +
     '<label for="ivSearch">Find a product</label><input id="ivSearch" type="search" placeholder="Search products…"><div id="ivRows"></div></div>' +
     '<div class="card"><h2 style="margin-top:0">Recent stock movements</h2><div id="ivMoves" class="mut">Loading…</div></div>';
   const draw = () => {
