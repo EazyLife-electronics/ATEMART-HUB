@@ -79,7 +79,12 @@ function metrics(){
  const monthAgo=new Date();monthAgo.setDate(monthAgo.getDate()-30);
  const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
  const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;
- return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover};
+ const now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),cashCodes=new Set(Object.keys(CASH));
+ const cashFlow=transactions.filter(t=>{const d=dateOf(t.effectiveDate);return d&&d>=monthStart;}).reduce((a,t)=>{(t.lines||[]).forEach(l=>{if(cashCodes.has(l.account)){a.in+=num(l.debit);a.out+=num(l.credit);}});return a;},{in:0,out:0});
+ const ageBuckets=()=>({current:0,days31:0,days61:0});
+ const customerAging=ageBuckets();orders.filter(approved).forEach(o=>{const bal=Math.max(0,num(o.total)-num(o.paymentTotal)),d=dateOf(o.createdAt);if(!bal)return;const age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;customerAging[age<=30?"current":age<=60?"days31":"days61"]+=bal;});
+ const supplierAging=ageBuckets();purchases.filter(p=>num(p.balance)>0).forEach(p=>{const d=dateOf(p.createdAt),age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;supplierAging[age<=30?"current":age<=60?"days31":"days61"]+=num(p.balance);});
+ return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover,cashFlow,customerAging,supplierAging};
 }
 function render(){
  const panel=$("fn");if(!panel)return;
