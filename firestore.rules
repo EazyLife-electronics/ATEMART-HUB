@@ -370,7 +370,7 @@ service cloud.firestore {
         && request.resource.data.orderCode == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.trackingCode
         && request.resource.data.customerName == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.name
         && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status in ['confirmed','dispatched','delivered']
-        && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total;
+        && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total
         && !exists(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId))
         && getAfter(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId)).data.claimId == claimId
         && getAfter(/databases/$(database)/documents/staffCollectionLocks/$(request.resource.data.orderId)).data.staffUid == request.auth.uid
