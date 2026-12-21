@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id),money=n=>"₦"+Number(n||0).toLocaleStri
 let products=[],suppliers=[],purchases=[],stops=[],started=false;
 function stop(){stops.forEach(f=>f());stops=[];started=false;products=[];suppliers=[];purchases=[];}
 function render(){
- const panel=$("st");if(!panel)return;
+ const panel=$("supTransit");if(!panel)return;
  const open=purchases.filter(p=>p.purchaseType==="supplier_order"&&["ordered","in_transit","part_received"].includes(p.status));
  const transit=open.filter(p=>["in_transit","part_received"].includes(p.status));
  const transitValue=transit.filter(p=>p.ownershipStatus==="on_dispatch").reduce((s,p)=>s+Math.max(0,num(p.quantity)-num(p.quantityReceived))*num(p.unitCost),0);
