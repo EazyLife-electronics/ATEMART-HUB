@@ -1,0 +1,170 @@
+import { alertDialog, confirmDialog } from "./ui.js?v=20261221a";
+import { auth, db } from "./auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  collection, doc, onSnapshot, query, orderBy, runTransaction, serverTimestamp, setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const money = n => "₦" + Number(n || 0).toLocaleString("en-NG", {maximumFractionDigits:2});
+const num = v => Math.max(0, Number(v) || 0);
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CASH = {
+  cash_on_hand:"Cash on hand", bank:"Bank", pos_clearing:"POS / card clearing", other_cash:"Other cash"
+};
+const EXPENSES = {
+  rent:"Rent", salaries:"Salaries & wages", transport:"Transport & logistics", fuel:"Fuel",
+  utilities:"Electricity & utilities", communication:"Phone, data & internet", repairs:"Repairs & maintenance",
+  bank_charges:"Bank & POS charges", packaging:"Packaging", marketing:"Marketing & advertising",
+  professional:"Professional & accounting fees", insurance:"Insurance", taxes:"Taxes & levies",
+  security:"Security", cleaning:"Cleaning", interest:"Loan interest & finance charges",
+  depreciation:"Depreciation", other_expense:"Other operating expense"
+};
+const LIABILITY = {supplier_payable:"Supplier / trade payable",loan_payable:"Loans payable",other_payable:"Other liabilities",tax_payable:"Tax payable"};
+let orders=[], inventory=new Map(), transactions=[], purchases=[], suppliers=[], opening=null, stops=[], started=false;
+const approved=o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase());
+function dateOf(v){if(!v)return null;const d=typeof v.toDate==="function"?v.toDate():new Date(v);return Number.isNaN(d.getTime())?null:d;}
+function isoToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function cashCode(method){return method==="bank_transfer"?"bank":method==="pos"||method==="card"?"pos_clearing":method==="cash"?"cash_on_hand":"other_cash";}
+function cashSelect(id,label="Money account"){
+ return '<label>'+label+'</label><select id="'+id+'">'+Object.entries(CASH).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select>';
+}
+function linesFor(type,d){
+ const a=[];
+ const line=(code,debit,credit)=>{if(debit||credit)a.push({account:code,debit:Math.round(debit*100)/100,credit:Math.round(credit*100)/100});};
+ const cash=d.cashAccount||"cash_on_hand", amount=num(d.amount);
+ if(type==="expense"){line("expense_"+d.category,amount,0);line(d.paid?"": "other_payable",0,d.paid?0:amount);if(d.paid)line(cash,0,amount);}
+ if(type==="other_income"){line(cash,amount,0);line("other_income",0,amount);}
+ if(type==="capital"){line(cash,amount,0);line("owner_capital",0,amount);}
+ if(type==="drawing"){line("owner_drawings",amount,0);line(cash,0,amount);}
+ if(type==="loan_received"){line(cash,amount,0);line("loan_payable",0,amount);}
+ if(type==="loan_repayment"){const principal=num(d.principal),interest=num(d.interest);line("loan_payable",principal,0);line("expense_interest",interest,0);line(cash,0,principal+interest);}
+ if(type==="asset_purchase"){line("fixed_assets",amount,0);line(cash,0,amount);}
+ if(type==="liability_increase"){line("other_assets",amount,0);line(d.liabilityAccount||"other_payable",0,amount);}
+ if(type==="liability_payment"){line(d.liabilityAccount||"other_payable",amount,0);line(cash,0,amount);}
+ if(type==="transfer"){line(d.toAccount,amount,0);line(d.fromAccount,0,amount);}
+ return a;
+}
+function balanced(lines){const debit=lines.reduce((s,x)=>s+x.debit,0),credit=lines.reduce((s,x)=>s+x.credit,0);return Math.abs(debit-credit)<0.011&&debit>0;}
+function accountNet(code){return transactions.reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(l.account===code?num(l.debit)-num(l.credit):0),0),0);}
+function liabilityBalance(code,base=0){return Math.max(0,base-transactions.reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(l.account===code?num(l.debit)-num(l.credit):0),0),0));}
+function metrics(){
+ const cash={};for(const code of Object.keys(CASH))cash[code]=num(opening?.[code]||0)+accountNet(code);
+ const cashTotal=Object.values(cash).reduce((a,b)=>a+b,0);
+ const stock=[...inventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
+ const receivables=orders.filter(approved).reduce((s,o)=>{const total=num(o.total),paid=o.paymentTotal==null?0:num(o.paymentTotal);return s+Math.max(0,total-paid);},0);
+ const sales=orders.filter(approved).reduce((s,o)=>s+num(o.total),0);
+ let cogs=0;orders.filter(approved).forEach(o=>(o.items||[]).forEach(i=>{const v=inventory.get(String(i.id||""))||{};cogs+=num(i.qty)*num(v.costPrice);}));
+ const expenseRows=transactions.filter(t=>t.type==="expense"||t.type==="loan_repayment");
+ const expenses=expenseRows.reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
+ const interest=transactions.reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_interest"?num(l.debit):0),0),0);
+ const otherIncome=transactions.reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(l.account==="other_income"?num(l.credit)-num(l.debit):0),0),0);
+ const supplierPayable=liabilityBalance("supplier_payable",num(opening?.supplierPayable));
+ const loanPayable=liabilityBalance("loan_payable",num(opening?.loanPayable));
+ const otherPayable=liabilityBalance("other_payable",num(opening?.otherPayable));
+ const taxPayable=liabilityBalance("tax_payable",num(opening?.taxPayable));
+ const liabilities=supplierPayable+loanPayable+otherPayable+taxPayable;
+ const fixedAssets=Math.max(0,num(opening?.fixedAssets)+accountNet("fixed_assets"));
+ const otherAssets=Math.max(0,num(opening?.otherAssets)+accountNet("other_assets"));
+ const assets=cashTotal+stock+receivables+fixedAssets+otherAssets;
+ const equity=assets-liabilities;
+ const gross=sales-cogs, net=gross-expenses+otherIncome;
+ const currentLiabilities=supplierPayable+otherPayable+taxPayable+loanPayable;
+ const currentAssets=cashTotal+stock+receivables;
+ const working=currentAssets-currentLiabilities;
+ const currentRatio=currentLiabilities>0?currentAssets/currentLiabilities:null;
+ const quickRatio=currentLiabilities>0?(cashTotal+receivables)/currentLiabilities:null;
+ const debtEquity=equity>0?liabilities/equity:null;
+ const grossMargin=sales>0?gross/sales*100:null,netMargin=sales>0?net/sales*100:null;
+ const monthAgo=new Date();monthAgo.setDate(monthAgo.getDate()-30);
+ const recentExpenses=transactions.filter(t=>dateOf(t.effectiveDate)>=monthAgo).reduce((s,t)=>s+(t.lines||[]).reduce((v,l)=>v+(String(l.account).startsWith("expense_")?num(l.debit):0),0),0);
+ const dailyBurn=recentExpenses/30, cashCover=dailyBurn>0?cashTotal/dailyBurn:null;
+ return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover};
+}
+function render(){
+ const panel=$("fn");if(!panel)return;
+ const m=metrics(),hasOpening=!!opening;
+ const cashRows=Object.entries(CASH).map(([k,v])=>'<div class="mq"><strong>'+v+'</strong><span>'+money(m.cash[k])+'</span></div>').join("");
+ const warnings=[];
+ if(!hasOpening)warnings.push("Enter opening cash and liability balances to establish a reliable starting point.");
+ if(m.working<0)warnings.push("Negative working capital: short-term liabilities exceed current assets.");
+ if(m.equity<0)warnings.push("Negative equity: recorded liabilities exceed recorded assets.");
+ if(m.cashTotal<=0)warnings.push("No positive cash balance is recorded.");
+ if(m.receivables>m.sales*.5&&m.sales>0)warnings.push("A large share of approved sales remains unpaid.");
+ const warningHtml=warnings.length?'<div class="card err"><strong>Items to review</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="card"><strong>Control checks</strong><p class="mut">No immediate balance-sheet warning from the figures currently recorded. Continue reconciling cash, stock and debts.</p></div>';
+ panel.innerHTML=
+ '<div class="card"><h2 style="margin-top:0">Finance &amp; business control</h2><p class="mut">Accrual-oriented management view. Sales and receivables come from approved orders; stock is valued using current recorded cost; cash and manual financial movements come from the finance ledger. Estimates are labelled.</p><div class="acts"><button type="button" class="sec" id="fnRefresh">Refresh figures</button><button type="button" class="sec" id="fnCsv">Export financial snapshot CSV</button></div></div>'+
+ (!hasOpening?'<div class="card"><h2 style="margin-top:0">Set opening financial position</h2><p class="mut">Enter actual balances as at today. Inventory and customer receivables are calculated from the live stock and approved orders, so do not enter them again here. Enter only the money, debts and other assets listed below. This creates the starting point for tracking future movements.</p><form id="fnOpening"><label>Opening date</label><input id="fnOpenDate" type="date" value="'+isoToday()+'" required><div class="two"><div><label>Cash on hand (₦)</label><input id="fnOpenCash" type="number" min="0" step=".01" value="0" required></div><div><label>Bank balances (₦)</label><input id="fnOpenBank" type="number" min="0" step=".01" value="0" required></div><div><label>POS / card balances (₦)</label><input id="fnOpenPos" type="number" min="0" step=".01" value="0" required></div><div><label>Other cash balances (₦)</label><input id="fnOpenOther" type="number" min="0" step=".01" value="0" required></div><div><label>Supplier / trade debts owed (₦)</label><input id="fnOpenSupplier" type="number" min="0" step=".01" value="0" required></div><div><label>Outstanding loans (₦)</label><input id="fnOpenLoan" type="number" min="0" step=".01" value="0" required></div><div><label>Other liabilities (₦)</label><input id="fnOpenLiability" type="number" min="0" step=".01" value="0" required></div><div><label>Tax liabilities (₦)</label><input id="fnOpenTax" type="number" min="0" step=".01" value="0" required></div><div><label>Equipment / fixed assets (₦)</label><input id="fnOpenFixed" type="number" min="0" step=".01" value="0" required></div><div><label>Other business assets (₦)</label><input id="fnOpenAssets" type="number" min="0" step=".01" value="0" required></div></div><p class="mut">Owner equity will be calculated from assets less liabilities. The opening position can only be set once; later corrections should be entered as adjustments so the audit trail is preserved.</p><button type="submit">Save opening position</button></form></div>':'<div class="card"><strong>Opening position established</strong><p class="mut">As at '+esc(opening.asOfDate||"date not recorded")+'. Opening values are retained as the baseline; later changes are recorded in the transaction ledger.</p></div>')+
+ '<h2>Business health</h2><div class="two"><div class="card"><div class="mut">Total assets</div><h2>'+money(m.assets)+'</h2></div><div class="card"><div class="mut">Total liabilities</div><h2>'+money(m.liabilities)+'</h2></div><div class="card"><div class="mut">Owner equity (calculated)</div><h2>'+money(m.equity)+'</h2></div><div class="card"><div class="mut">Working capital</div><h2>'+money(m.working)+'</h2></div><div class="card"><div class="mut">Current ratio</div><h2>'+(m.currentRatio==null?"—":m.currentRatio.toFixed(2)+"×")+'</h2></div><div class="card"><div class="mut">Quick ratio</div><h2>'+(m.quickRatio==null?"—":m.quickRatio.toFixed(2)+"×")+'</h2></div><div class="card"><div class="mut">Debt / equity</div><h2>'+(m.debtEquity==null?"—":m.debtEquity.toFixed(2)+"×")+'</h2></div><div class="card"><div class="mut">Cash coverage at recent expense rate</div><h2>'+(m.cashCover==null?"—":m.cashCover.toFixed(1)+" days")+'</h2></div></div>'+
+ warningHtml+
+ '<h2>Statement of financial position</h2><div class="two"><div class="card"><h3>Assets</h3>'+cashRows+'<div class="mq"><strong>Inventory at recorded cost</strong><span>'+money(m.stock)+'</span></div><div class="mq"><strong>Customer receivables</strong><span>'+money(m.receivables)+'</span></div><div class="mq"><strong>Fixed assets</strong><span>'+money(m.fixedAssets)+'</span></div><div class="mq"><strong>Other assets</strong><span>'+money(m.otherAssets)+'</span></div><div class="mq"><strong>Total assets</strong><strong>'+money(m.assets)+'</strong></div></div><div class="card"><h3>Liabilities &amp; equity</h3><div class="mq"><strong>Supplier / trade payables</strong><span>'+money(m.supplierPayable)+'</span></div><div class="mq"><strong>Loans outstanding</strong><span>'+money(m.loanPayable)+'</span></div><div class="mq"><strong>Other liabilities</strong><span>'+money(m.otherPayable)+'</span></div><div class="mq"><strong>Tax payable</strong><span>'+money(m.taxPayable)+'</span></div><div class="mq"><strong>Total liabilities</strong><strong>'+money(m.liabilities)+'</strong></div><div class="mq"><strong>Owner equity (balancing figure)</strong><strong>'+money(m.equity)+'</strong></div></div></div>'+
+ '<h2>Income &amp; expenditure</h2><div class="two"><div class="card"><div class="mut">Approved sales</div><h2>'+money(m.sales)+'</h2></div><div class="card"><div class="mut">Estimated cost of goods sold</div><h2>'+money(m.cogs)+'</h2></div><div class="card"><div class="mut">Estimated gross profit</div><h2>'+money(m.gross)+'</h2><div class="mut">'+(m.grossMargin==null?"—":m.grossMargin.toFixed(1)+"% gross margin")+'</div></div><div class="card"><div class="mut">Recorded operating &amp; finance expenses</div><h2>'+money(m.expenses)+'</h2></div><div class="card"><div class="mut">Other income</div><h2>'+money(m.otherIncome)+'</h2></div><div class="card"><div class="mut">Estimated net result</div><h2>'+money(m.net)+'</h2><div class="mut">'+(m.netMargin==null?"—":m.netMargin.toFixed(1)+"% net margin")+'</div></div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Record a financial transaction</h2><p class="mut">Every entry is saved as a balanced debit/credit journal. Corrections should be recorded as a reversing or adjusting entry, not by silently changing old transactions.</p><form id="fnTxn"><label>Transaction type</label><select id="fnType"><option value="expense">Business expense</option><option value="other_income">Other business income</option><option value="capital">Owner capital introduced</option><option value="drawing">Owner withdrawal / drawings</option><option value="loan_received">Loan received</option><option value="loan_repayment">Loan repayment (principal + interest)</option><option value="asset_purchase">Equipment / fixed asset purchase</option><option value="liability_increase">Other liability incurred</option><option value="liability_payment">Pay down a liability</option><option value="transfer">Transfer between cash accounts</option></select><label>Description</label><input id="fnDesc" maxlength="180" required placeholder="e.g. December shop rent"><div id="fnDynamic"></div><label>Transaction date</label><input id="fnDate" type="date" value="'+isoToday()+'" required><label>Reference / receipt (optional)</label><input id="fnRef" maxlength="100" placeholder="Receipt number, transfer reference…"><button type="submit" id="fnSave">Save transaction</button></form></div>'+
+ '<div class="card"><h2 style="margin-top:0">Recent financial entries</h2><div id="fnHistory">'+transactions.slice(0,50).map(t=>'<div class="mq"><strong>'+esc(t.description||t.type)+'</strong><span>'+esc(t.effectiveDate||"")+'</span><span>'+money(t.amount)+'</span><span class="mut">'+esc(t.type)+'</span></div>').join("")||'<p class="mut">No financial entries yet.</p>'+'</div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Accounting notes</h2><ul class="mut"><li>Equity is calculated as assets less liabilities; it is not the same as cash available.</li><li>Inventory is valued at current recorded cost. Historical gross profit is therefore an estimate until cost is captured per stock movement.</li><li>Customer receivables are based on approved orders less payments recorded on each order.</li><li>Supplier balances include the opening supplier debt and purchases recorded on credit after this module is introduced.</li><li>Only financial entries recorded from the opening date onward affect the finance cash ledger. Reconcile the opening cash figures to actual bank, POS and till balances.</li></ul></div>';
+ if($("fnRefresh"))$("fnRefresh").onclick=render;
+ if($("fnCsv"))$("fnCsv").onclick=exportCsv;
+ if($("fnOpening"))$("fnOpening").onsubmit=saveOpening;
+ if($("fnTxn")){$("fnType").onchange=drawDynamic;$("fnTxn").onsubmit=saveTransaction;drawDynamic();}
+}
+function drawDynamic(){
+ const type=$("fnType").value,el=$("fnDynamic");if(!el)return;
+ const cash=cashSelect("fnCash");
+ if(type==="expense")el.innerHTML='<label>Expense category</label><select id="fnCategory">'+Object.entries(EXPENSES).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select><label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Payment status</label><select id="fnPaid"><option value="yes">Paid now</option><option value="no">Unpaid / due later</option></select>'+cash+'<label>Payee / supplier (optional)</label><input id="fnPayee" maxlength="120"><label>Due date (if unpaid)</label><input id="fnDue" type="date">';
+ else if(type==="loan_repayment")el.innerHTML='<div class="two"><div><label>Principal repaid (₦)</label><input id="fnPrincipal" type="number" min="0" step=".01" value="0" required></div><div><label>Interest / charges (₦)</label><input id="fnInterest" type="number" min="0" step=".01" value="0" required></div></div>'+cash;
+ else if(type==="liability_increase")el.innerHTML='<label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Liability type</label><select id="fnLiability"><option value="other_payable">Other liability</option><option value="tax_payable">Tax payable</option></select>';
+ else if(type==="liability_payment")el.innerHTML='<label>Amount paid (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><label>Liability being paid</label><select id="fnLiability"><option value="supplier_payable">Supplier / trade payable</option><option value="loan_payable">Loan principal</option><option value="other_payable">Other liability</option><option value="tax_payable">Tax payable</option></select>'+cash;
+ else if(type==="transfer")el.innerHTML='<label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required><div class="two"><div>'+cashSelect("fnFrom","Transfer from")+'</div><div>'+cashSelect("fnTo","Transfer to")+'</div></div>';
+ else el.innerHTML='<label>Amount (₦)</label><input id="fnAmount" type="number" min=".01" step=".01" required>'+cash;
+}
+async function saveOpening(e){
+ e.preventDefault();if(opening){alertDialog("Opening balances have already been established. Use an adjustment transaction for corrections.");return;}
+ const data={asOfDate:$("fnOpenDate").value,cash_on_hand:num($("fnOpenCash").value),bank:num($("fnOpenBank").value),pos_clearing:num($("fnOpenPos").value),other_cash:num($("fnOpenOther").value),supplierPayable:num($("fnOpenSupplier").value),loanPayable:num($("fnOpenLoan").value),otherPayable:num($("fnOpenLiability").value),taxPayable:num($("fnOpenTax").value),fixedAssets:num($("fnOpenFixed").value),otherAssets:num($("fnOpenAssets").value),createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid};
+ const total=Object.values(data).filter(x=>typeof x==="number").reduce((s,x)=>s+x,0);
+ if(!data.asOfDate){alertDialog("Choose the opening date.");return;}
+ if(!await confirmDialog({title:"Establish opening balances?",text:"These figures become the baseline for all future finance reports. Check them against actual cash, bank, POS, stock and debt records first.",ok:"Save opening balances"}))return;
+ try{await setDoc(doc(db,"financeSettings","openingBalances"),data);alertDialog("Opening position saved. Future financial movements will be tracked from this baseline.");}
+ catch(err){alertDialog("Could not save opening balances: "+err.message);}
+}
+async function saveTransaction(e){
+ e.preventDefault();const type=$("fnType").value,description=$("fnDesc").value.trim(),date=$("fnDate").value,reference=$("fnRef").value.trim();
+ if(!description||!date){alertDialog("Enter a description and transaction date.");return;}
+ const d={amount:num($("fnAmount")?.value),cashAccount:$("fnCash")?.value||"cash_on_hand"};
+ if(type==="expense"){d.category=$("fnCategory").value;d.paid=$("fnPaid").value==="yes";d.dueDate=$("fnDue").value;d.payee=$("fnPayee").value.trim();}
+ if(type==="loan_repayment"){d.principal=num($("fnPrincipal").value);d.interest=num($("fnInterest").value);d.amount=d.principal+d.interest;}
+ if(type==="liability_increase"||type==="liability_payment")d.liabilityAccount=$("fnLiability").value;
+ if(type==="transfer"){d.fromAccount=$("fnFrom").value;d.toAccount=$("fnTo").value;if(d.fromAccount===d.toAccount){alertDialog("Choose two different accounts.");return;}}
+ if(!d.amount&&type!=="loan_repayment"){alertDialog("Enter an amount greater than zero.");return;}
+ if(type==="loan_repayment"&&d.amount<=0){alertDialog("Enter principal and/or interest greater than zero.");return;}
+ const lines=linesFor(type,d);if(!balanced(lines)){alertDialog("This entry does not balance. Nothing was saved.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="loan_payable"&&d.amount>metrics().loanPayable){alertDialog("The payment exceeds the recorded loan balance.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="supplier_payable"&&d.amount>metrics().supplierPayable){alertDialog("The payment exceeds the recorded supplier balance.");return;}
+ const btn=$("fnSave");btn.disabled=true;btn.textContent="Saving…";
+ try{
+  const ref=doc(collection(db,"financeTransactions"));
+  await runTransaction(db,async tx=>{
+   if(type==="expense"&&d.paid===false){} 
+   tx.set(ref,{type,description,reference,effectiveDate:date,amount:d.amount,category:d.category||"",payee:d.payee||"",dueDate:d.dueDate||"",cashAccount:d.cashAccount,liabilityAccount:d.liabilityAccount||"",lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
+  });
+  e.target.reset();$("fnDate").value=isoToday();drawDynamic();alertDialog("Financial transaction saved.");
+ }catch(err){alertDialog("Could not save transaction: "+err.message);}
+ finally{if($("fnSave")){$("fnSave").disabled=false;$("fnSave").textContent="Save transaction";}}
+}
+function exportCsv(){
+ const m=metrics(),rows=[["Section","Account","Amount NGN"],["Assets","Cash and cash equivalents",m.cashTotal],["Assets","Inventory at recorded cost",m.stock],["Assets","Customer receivables",m.receivables],["Assets","Fixed assets",m.fixedAssets],["Assets","Other assets",m.otherAssets],["Assets","Total assets",m.assets],["Liabilities","Supplier payables",m.supplierPayable],["Liabilities","Loans payable",m.loanPayable],["Liabilities","Other liabilities",m.otherPayable],["Liabilities","Tax payable",m.taxPayable],["Liabilities","Total liabilities",m.liabilities],["Equity","Calculated owner equity",m.equity],["Performance","Approved sales",m.sales],["Performance","Estimated cost of goods sold",m.cogs],["Performance","Estimated gross profit",m.gross],["Performance","Recorded expenses",m.expenses],["Performance","Other income",m.otherIncome],["Performance","Estimated net result",m.net]];
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="atemart-financial-position-"+isoToday()+".csv";a.click();URL.revokeObjectURL(url);
+}
+function stop(){stops.forEach(f=>f());stops=[];started=false;orders=[];inventory=new Map();transactions=[];purchases=[];suppliers=[];opening=null;}
+onAuthStateChanged(auth,user=>{if(!user)stop();});
+export function initFinance(){
+ if(started)return;started=true;
+ const watch=(ref,fn,label)=>stops.push(onSnapshot(ref,s=>fn(s),e=>{const p=$("fn");if(p)p.innerHTML='<div class="card err">Could not load '+esc(label)+': '+esc(e.message)+'</div>';}));
+ watch(query(collection(db,"orders"),orderBy("createdAt","desc")),s=>{orders=s.docs.map(d=>({id:d.id,...d.data()}));render();},"orders");
+ watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));render();},"inventory");
+ watch(query(collection(db,"financeTransactions"),orderBy("effectiveDate","desc")),s=>{transactions=s.docs.map(d=>({id:d.id,...d.data()}));render();},"financial ledger");
+ watch(doc(db,"financeSettings","openingBalances"),s=>{opening=s.exists()?s.data():null;render();},"opening balances");
+ watch(query(collection(db,"purchases"),orderBy("createdAt","desc")),s=>{purchases=s.docs.map(d=>({id:d.id,...d.data()}));render();},"purchases");
+ watch(query(collection(db,"suppliers"),orderBy("name")),s=>{suppliers=s.docs.map(d=>({id:d.id,...d.data()}));render();},"suppliers");
+}
+export function stopFinance(){stop();}
