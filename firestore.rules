@@ -327,7 +327,7 @@ service cloud.firestore {
       allow create: if isStaffRole('salesman')
         && request.resource.data.keys().hasOnly(['staffUid','staffName','orderId','orderCode','customerName','amount','method','reference','status','createdAt'])
         && request.resource.data.staffUid == request.auth.uid
-        && cleanStr(request.resource.data.staffName, 120)
+        && request.resource.data.staffName == get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.name
         && cleanStr(request.resource.data.orderId, 100)
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
@@ -339,6 +339,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
         && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.salesmanId == request.auth.uid
+        && request.resource.data.orderCode == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.trackingCode
+        && request.resource.data.customerName == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.name
         && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status in ['confirmed','dispatched','delivered']
         && request.resource.data.amount <= get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.total - get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.get('paymentTotal', 0);
       allow update, delete: if isAdmin();
