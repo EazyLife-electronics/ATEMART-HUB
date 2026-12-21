@@ -110,6 +110,7 @@ async function receiveIssue(id){
     tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:incomingCost,totalCost:qty*incomingCost,reason:"Salesperson confirmed actual quantity received",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
    }
    const discrepancy=counted.filter(x=>num(x.qty)<num(planned.get(x.productId).qty)).map(x=>({productId:x.productId,productName:x.productName,expected:num(planned.get(x.productId).qty),received:num(x.qty),short:num(planned.get(x.productId).qty)-num(x.qty)}));
+   for(const d of discrepancy){const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:d.productId,productName:d.productName,type:"salesman_receipt_shortage",quantity:0,expectedQty:d.expected,receivedQty:d.received,shortQty:d.short,reason:"Short shipment discrepancy recorded; only counted units added to salesperson stock",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});}
    tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid,receivedItems:counted,receiptDiscrepancy:discrepancy});
    tx.update(receiptRef,{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
   });toast("Stock received into salesperson inventory.");
