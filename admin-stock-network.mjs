@@ -1,0 +1,143 @@
+import { alertDialog, confirmDialog, formDialog } from "./ui.js?v=20261221a";
+import { auth, db } from "./auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  collection, doc, getDoc, onSnapshot, query, orderBy, runTransaction, serverTimestamp, setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const money = n => "₦" + Number(n || 0).toLocaleString("en-NG", {maximumFractionDigits:2});
+const num = v => Math.max(0, Number(v) || 0);
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let products=[], warehouse=new Map(), staff=[], locations=new Map(), balances=new Map(), transfers=[], receipts=[], stops=[], started=false, busy=new Set();
+
+const balanceId=(uid,pid)=>uid+"_"+pid;
+const locationName=uid=>staff.find(s=>s.id===uid)?.name||locations.get(uid)?.name||"Salesperson";
+function locationRows(uid){return products.map(p=>{const v=balances.get(balanceId(uid,p.id))||{};return {product:p,qty:num(v.quantityOnHand),cost:num(v.costPrice)};}).filter(x=>x.qty>0);}
+function warehouseQty(pid){return num(warehouse.get(pid)?.quantityOnHand);}
+function stopAll(){stops.forEach(fn=>fn());stops=[];started=false;products=[];warehouse=new Map();staff=[];locations=new Map();balances=new Map();transfers=[];receipts=[];}
+function toast(t){const el=$("toast");if(!el)return;el.textContent=t;el.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.hidden=true,2600);}
+
+async function ensureStaffLocations(rows){
+ for(const s of rows){
+  const ref=doc(db,"stockLocations",s.id),snap=await getDoc(ref);
+  if(!snap.exists())await setDoc(ref,{ownerUid:s.id,name:s.name||"Salesperson",type:"salesman",active:true,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});
+  else if(snap.data().name!==s.name)await setDoc(ref,{name:s.name||"Salesperson",updatedAt:serverTimestamp(),updatedByUid:auth.currentUser.uid},{merge:true});
+ }
+}
+function render(){
+ const panel=$("sn");if(!panel)return;
+ const activeStaff=staff.filter(s=>s.status==="approved"&&s.role==="salesman");
+ const warehouseValue=products.reduce((sum,p)=>sum+warehouseQty(p.id)*num(warehouse.get(p.id)?.costPrice),0);
+ const sellerValue=[...balances.values()].reduce((sum,v)=>sum+num(v.quantityOnHand)*num(v.costPrice),0);
+ const inTransit=transfers.filter(t=>t.status==="in_transit");
+ const transitValue=inTransit.reduce((sum,t)=>sum+(t.items||[]).reduce((n,x)=>n+num(x.qty)*num(x.unitCost),0),0);
+ const pending=transfers.filter(t=>t.status==="requested").length;
+ panel.innerHTML=
+ '<div class="two"><div class="card"><div class="mut">Main warehouse · cost value</div><h2>'+money(warehouseValue)+'</h2></div><div class="card"><div class="mut">Salespeople holding stock</div><h2>'+money(sellerValue)+'</h2></div><div class="card"><div class="mut">Stock in internal transit</div><h2>'+money(transitValue)+'</h2></div><div class="card"><div class="mut">Requests awaiting approval</div><h2>'+pending+'</h2></div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Stock movement control</h2><p class="mut">Warehouse stock is issued only after approval and dispatch. Dispatched stock remains in transit until the salesperson confirms physical receipt. Every step is recorded. Drop points are treated as the responsible salesperson’s holding location, not a separate stock pool.</p></div>'+
+ '<div class="card"><h2 style="margin-top:0">Salesperson stock accounts</h2>'+activeStaff.map(s=>{
+  const rows=locationRows(s.id),value=rows.reduce((n,x)=>n+x.qty*x.cost,0);
+  return '<details class="card"><summary><strong>'+esc(s.name||"Salesperson")+'</strong> · '+money(value)+' · '+rows.reduce((n,x)=>n+x.qty,0)+' units</summary>'+
+   (rows.map(x=>'<div class="mq"><span>'+esc(x.product.name||"Product")+'</span><strong>'+x.qty+' '+esc(x.product.unit||"unit")+'</strong><span class="mut">'+money(x.qty*x.cost)+'</span><button class="sec" data-recall="'+esc(s.id)+'" data-product="'+esc(x.product.id)+'">Recall</button></div>').join("")||'<p class="mut">No stock currently assigned.</p>')+
+   '<div class="acts"><button class="sec" data-recall-all="'+esc(s.id)+'">Recall all stock</button></div></details>';
+ }).join("")||'<p class="mut">No approved salespeople yet.</p>'+'</div>'+
+ '<div class="card"><h2 style="margin-top:0">Stock requests</h2>'+transfers.filter(t=>t.status==="requested"||t.status==="approved"||t.status==="in_transit").map(t=>{
+  const lines=(t.items||[]).map(x=>'<div class="mq"><span>'+esc(x.productName||"Product")+'</span><strong>'+num(x.qty)+' '+esc(x.unit||"unit")+'</strong></div>').join("");
+  const actions=t.status==="requested"?'<button data-approve="'+esc(t.id)+'">Approve</button><button class="del" data-reject="'+esc(t.id)+'">Reject</button>':t.status==="approved"?'<button data-dispatch="'+esc(t.id)+'">Dispatch from warehouse</button>':(receipts.some(r=>r.transferId===t.id&&r.status==="pending")?'<button data-receive="'+esc(t.id)+'">Confirm receipt into salesperson stock</button>':'<span class="bdg warn">Awaiting salesperson receipt</span>');
+  return '<div class="card"><div class="item"><strong>'+esc(t.toName||locationName(t.toUid))+'</strong><span class="bdg '+(t.status==="in_transit"?"warn":"ok")+'">'+esc(t.status.replace("_"," "))+'</span></div><p class="mut">'+esc(t.requestNote||"Stock replenishment request")+' · '+esc(t.id)+'</p>'+lines+'<div class="acts">'+actions+'</div></div>';
+ }).join("")||'<p class="mut">No outstanding stock requests or transfers.</p></div>'+
+ '<div class="card"><h2 style="margin-top:0">Start an admin stock issue</h2><form id="snIssue"><div class="two"><div><label>Salesperson</label><select id="snPerson" required><option value="">Choose salesperson</option>'+activeStaff.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("")+'</select></div><div><label>Product</label><select id="snProduct" required><option value="">Choose product</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+esc(p.unit||"unit")+')</option>').join("")+'</select></div></div><label>Quantity</label><input id="snQty" type="number" min="1" step="1" required><label>Reason / reference</label><input id="snReason" maxlength="160" placeholder="Replenishment, market deployment…"><button type="submit">Create approved issue</button></form></div>';
+ panel.querySelector("#snIssue").onsubmit=createAdminIssue;
+ panel.querySelectorAll("[data-approve]").forEach(b=>b.onclick=()=>setTransferStatus(b.dataset.approve,"approved"));
+ panel.querySelectorAll("[data-reject]").forEach(b=>b.onclick=()=>setTransferStatus(b.dataset.reject,"rejected"));
+ panel.querySelectorAll("[data-dispatch]").forEach(b=>b.onclick=()=>dispatchTransfer(b.dataset.dispatch));
+ panel.querySelectorAll("[data-receive]").forEach(b=>b.onclick=()=>receiveIssue(b.dataset.receive));
+ panel.querySelectorAll("[data-recall]").forEach(b=>b.onclick=()=>createRecall(b.dataset.recall,b.dataset.product,false));
+ panel.querySelectorAll("[data-recall-all]").forEach(b=>b.onclick=()=>createRecall(b.dataset.recall,"",true));
+}
+async function setTransferStatus(id,status){
+ const ok=await confirmDialog({title:status==="approved"?"Approve stock request?":"Reject stock request?",text:"This does not move any stock. Stock leaves the warehouse only when you dispatch it.",ok:status==="approved"?"Approve":"Reject",danger:status==="rejected"});
+ if(!ok)return;
+ try{await runTransaction(db,async tx=>{const ref=doc(db,"stockTransfers",id),snap=await tx.get(ref);if(!snap.exists()||snap.data().status!=="requested")throw new Error("This request is no longer awaiting approval.");tx.update(ref,{status,reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});});toast("Request "+status);}
+ catch(e){alertDialog(e.message);}
+}
+async function createAdminIssue(e){
+ e.preventDefault();const uid=$("snPerson").value,pid=$("snProduct").value,qty=Number($("snQty").value),p=products.find(x=>x.id===pid),s=staff.find(x=>x.id===uid);
+ if(!uid||!p||!Number.isInteger(qty)||qty<=0){alertDialog("Choose a salesperson and product, and enter a whole-number quantity.");return;}
+ try{const ref=doc(collection(db,"stockTransfers"));await setDoc(ref,{type:"issue",fromLocationId:"warehouse",toLocationId:uid,toUid:uid,toName:s?.name||"Salesperson",items:[{productId:pid,productName:p.name||"Product",unit:p.unit||"unit",qty}],status:"approved",requestNote:$("snReason").value.trim()||"Admin-issued stock",requestedByUid:auth.currentUser.uid,requestedByName:"Admin",requestedAt:serverTimestamp(),reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid,createdByAdmin:true});e.target.reset();toast("Issue created. Dispatch it when ready.");}
+ catch(err){alertDialog("Could not create stock issue: "+err.message);}
+}
+async function dispatchTransfer(id){
+ const ok=await confirmDialog({title:"Dispatch stock from warehouse?",text:"Warehouse quantities will reduce now. The stock will remain in transit until the salesperson confirms receipt.",ok:"Dispatch stock"});
+ if(!ok)return;
+ try{
+  await runTransaction(db,async tx=>{
+   const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);if(!snap.exists()||snap.data().status!=="approved")throw new Error("This transfer is no longer approved.");
+   const t=snap.data(),changes=[];
+   for(const line of t.items||[]){const ref=doc(db,"inventory",line.productId),ss=await tx.get(ref),v=ss.exists()?ss.data():{},before=num(v.quantityOnHand),qty=num(line.qty);if(!Number.isInteger(qty)||qty<=0||before<qty)throw new Error("Insufficient warehouse stock for "+(line.productName||"a product")+". Available: "+before+".");changes.push({ref,line,v,before,after:before-qty,cost:num(v.costPrice)});}
+   const savedItems=[];
+   for(const c of changes){tx.set(c.ref,{...c.v,quantityOnHand:c.after,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:c.line.productId,productName:c.line.productName,unit:c.line.unit,type:"warehouse_dispatch",quantity:-num(c.line.qty),previousQty:c.before,newQty:c.after,unitCost:c.cost,totalCost:c.cost*num(c.line.qty),reason:"Stock dispatched to "+(t.toName||"salesperson"),transferId:id,locationId:"warehouse",toLocationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});savedItems.push({...c.line,unitCost:c.cost,totalCost:c.cost*num(c.line.qty)});}
+   tx.update(tr,{items:savedItems,status:"in_transit",dispatchedAt:serverTimestamp(),dispatchedByUid:auth.currentUser.uid});
+  });toast("Stock dispatched. Awaiting physical receipt.");
+ }catch(e){alertDialog(e.message||"Could not dispatch stock.");}
+}
+async function receiveIssue(id){
+ const ok=await confirmDialog({title:"Confirm stock received?",text:"This adds the dispatched stock to the salesperson’s accountable holding inventory.",ok:"Confirm receipt"});
+ if(!ok)return;
+ try{
+  await runTransaction(db,async tx=>{
+   const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);if(!snap.exists()||snap.data().status!=="in_transit")throw new Error("This transfer is no longer awaiting receipt.");
+   const t=snap.data(),receipt=receipts.find(r=>r.transferId===id&&r.status==="pending");if(!receipt)throw new Error("No receipt confirmation from the salesperson was found.");
+   for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.toUid,line.productId)),ss=await tx.get(ref),v=ss.exists()?ss.data():{},before=num(v.quantityOnHand),qty=num(line.qty);tx.set(ref,{locationId:t.toLocationId,ownerUid:t.toUid,productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:before+qty,costPrice:num(line.unitCost),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid,lastTransferId:id},{merge:true});const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"salesman_receipt",quantity:qty,previousQty:before,newQty:before+qty,unitCost:num(line.unitCost),totalCost:num(line.totalCost),reason:"Salesperson confirmed stock receipt",transferId:id,locationId:t.toLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});}
+   tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:t.toUid,receiptConfirmedByAdmin:auth.currentUser.uid});
+   tx.update(doc(db,"stockReceipts",receipt.id),{status:"accepted",reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid});
+  });toast("Stock received into salesperson inventory.");
+ }catch(e){alertDialog(e.message||"Could not confirm receipt.");}
+}
+async function createRecall(uid,pid,all){
+ let items=[];
+ if(all)items=locationRows(uid).map(x=>({productId:x.product.id,productName:x.product.name||"Product",unit:x.product.unit||"unit",qty:x.qty})).filter(x=>x.qty>0);
+ else{const row=locationRows(uid).find(x=>x.product.id===pid);if(!row)return;const r=await formDialog({title:"Recall "+row.product.name,fields:[{name:"qty",label:"Quantity to recall (available "+row.qty+")",type:"number",min:1,max:row.qty,step:1,required:true}],ok:"Create recall"});if(!r)return;const qty=Number(r.qty);if(!Number.isInteger(qty)||qty<=0||qty>row.qty){alertDialog("Enter a valid quantity within the available balance.");return;}items=[{productId:row.product.id,productName:row.product.name||"Product",unit:row.product.unit||"unit",qty}];}
+ if(!items.length){alertDialog("There is no stock available to recall.");return;}
+ const ok=await confirmDialog({title:all?"Recall all salesperson stock?":"Create stock recall?",text:"The selected quantities will be removed from the salesperson’s available balance when dispatched, then returned to the warehouse after receipt.",ok:"Create recall"});
+ if(!ok)return;
+ try{await setDoc(doc(collection(db,"stockTransfers")),{type:"recall",fromLocationId:uid,fromUid:uid,fromName:locationName(uid),toLocationId:"warehouse",items,status:"approved",requestNote:"Admin stock recall",requestedByUid:auth.currentUser.uid,requestedByName:"Admin",requestedAt:serverTimestamp(),reviewedAt:serverTimestamp(),reviewedByUid:auth.currentUser.uid,createdByAdmin:true});toast("Recall created. Dispatch it from the transfer queue.");}
+ catch(e){alertDialog("Could not create recall: "+e.message);}
+}
+async function dispatchRecall(id){
+ await runTransaction(db,async tx=>{
+  const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);if(!snap.exists()||snap.data().status!=="approved")throw new Error("Recall is no longer approved.");
+  const t=snap.data(),changes=[];
+  for(const line of t.items||[]){const ref=doc(db,"locationInventory",balanceId(t.fromUid,line.productId)),ss=await tx.get(ref),v=ss.exists()?ss.data():{},before=num(v.quantityOnHand),qty=num(line.qty);if(before<qty)throw new Error("The salesperson no longer has enough "+line.productName+".");changes.push({ref,line,v,before,after:before-qty,cost:num(v.costPrice)});}
+  const saved=[];
+  for(const c of changes){tx.set(c.ref,{...c.v,quantityOnHand:c.after,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:c.line.productId,productName:c.line.productName,unit:c.line.unit,type:"salesman_dispatch_return",quantity:-num(c.line.qty),previousQty:c.before,newQty:c.after,unitCost:c.cost,totalCost:c.cost*num(c.line.qty),reason:"Admin recalled stock to warehouse",transferId:id,locationId:t.fromLocationId,toLocationId:"warehouse",createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});saved.push({...c.line,unitCost:c.cost,totalCost:c.cost*num(c.line.qty)});}
+  tx.update(tr,{items:saved,status:"in_transit",dispatchedAt:serverTimestamp(),dispatchedByUid:auth.currentUser.uid});
+ });
+}
+async function receiveRecall(id){
+ await runTransaction(db,async tx=>{
+  const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);if(!snap.exists()||snap.data().status!=="in_transit"||snap.data().type!=="recall")throw new Error("Recall is not awaiting warehouse receipt.");
+  const t=snap.data();
+  for(const line of t.items||[]){const ref=doc(db,"inventory",line.productId),ss=await tx.get(ref),v=ss.exists()?ss.data():{},before=num(v.quantityOnHand),qty=num(line.qty),cost=num(line.unitCost),after=before+qty,oldCost=num(v.costPrice),avg=after>0?((before*oldCost)+(qty*cost))/after:cost;tx.set(ref,{productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:avg,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"warehouse_recall_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:cost,totalCost:qty*cost,reason:"Recalled stock received at warehouse",transferId:id,locationId:"warehouse",fromLocationId:t.fromLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});}
+  tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid});
+ });
+}
+function bindEvents(){
+ const panel=$("sn");if(!panel)return;
+ panel.querySelectorAll("[data-recall]").forEach(b=>b.onclick=()=>createRecall(b.dataset.recall,b.dataset.product,false));
+ panel.querySelectorAll("[data-recall-all]").forEach(b=>b.onclick=()=>createRecall(b.dataset.recall,"",true));
+ panel.querySelectorAll("[data-recall-dispatch]").forEach(b=>b.onclick=()=>dispatchRecall(b.dataset.recallDispatch));
+ panel.querySelectorAll("[data-recall-receive]").forEach(b=>b.onclick=()=>receiveRecall(b.dataset.recallReceive));
+}
+onAuthStateChanged(auth,user=>{if(!user)stopAll();});
+export function initStockNetwork(){
+ if(started)return;started=true;
+ stops.push(onSnapshot(query(collection(db,"products"),orderBy("name")),s=>{products=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
+ stops.push(onSnapshot(collection(db,"inventory"),s=>{warehouse=new Map(s.docs.map(d=>[d.id,d.data()]));render();}));
+ stops.push(onSnapshot(collection(db,"staff"),s=>{staff=s.docs.map(d=>({id:d.id,...d.data()}));ensureStaffLocations(staff.filter(x=>x.role==="salesman"&&x.status==="approved")).catch(e=>console.error(e));render();}));
+ stops.push(onSnapshot(collection(db,"stockLocations"),s=>{locations=new Map(s.docs.map(d=>[d.id,d.data()]));render();}));
+ stops.push(onSnapshot(collection(db,"locationInventory"),s=>{balances=new Map(s.docs.map(d=>[d.id,d.data()]));render();}));
+ stops.push(onSnapshot(query(collection(db,"stockTransfers"),orderBy("requestedAt","desc")),s=>{transfers=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
+ stops.push(onSnapshot(collection(db,"stockReceipts"),s=>{receipts=s.docs.map(d=>({id:d.id,...d.data()}));render();}));
+}
