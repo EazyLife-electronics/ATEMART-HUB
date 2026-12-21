@@ -25,7 +25,7 @@ function render() {
   $("purchaseForm").onsubmit=receivePurchase;
   $("supplierForm").onsubmit=addSupplier;
   $("supplierList").innerHTML=suppliers.map(s=>'<div class="mq"><strong>'+esc(s.name)+'</strong><span class="mut">'+esc(s.phone||"")+'</span><span class="mut">'+esc(s.location||"")+'</span></div>').join("")||'<p class="mut">No suppliers added yet.</p>';
-  $("purchaseList").innerHTML=purchases.slice(0,30).map(p=>'<div class="mq"><strong>'+esc(p.productName||"Product")+'</strong><span>'+Number(p.quantity||0)+' '+esc(p.unit||"")+'</span><span class="mut">'+esc(p.supplierName||"Supplier")+' · '+money(p.totalCost)+'</span><span class="mut">'+esc(p.reference||"")+'</span></div>').join("")||'<p class="mut">No purchases recorded yet.</p>';
+  $("purchaseList").innerHTML=purchases.slice(0,30).map(p=>'<div class="mq"><strong>'+esc(p.productName||"Product")+'</strong><span>'+Number(p.quantity||0)+' '+esc(p.unit||"")+'</span><span class="mut">'+esc(p.supplierName||"Supplier")+' · total '+money(p.totalCost)+'</span><span class="mut">Paid '+money(p.paidAmount)+' · outstanding '+money(p.balance)+' · '+esc(p.paymentStatus||"opening balance")+'</span><span class="mut">'+esc(p.reference||"")+'</span></div>').join("")||'<p class="mut">No purchases recorded yet.</p>';
 }
 function total(){const q=Number($("purchaseQty")?.value||0),c=Number($("purchaseCost")?.value||0),sum=q*c;const el=$("purchaseTotal");if(el)el.textContent="Total purchase cost: "+money(sum);const paid=$("purchasePaid");if(paid&&!paid.dataset.manual)paid.value=sum.toFixed(2);}
 async function addSupplier(e){
