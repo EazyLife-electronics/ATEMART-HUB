@@ -125,12 +125,21 @@ async function dispatchRecall(id){
  });
 }
 async function receiveRecall(id){
- await runTransaction(db,async tx=>{
-  const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);if(!snap.exists()||snap.data().status!=="in_transit"||snap.data().type!=="recall")throw new Error("Recall is not awaiting warehouse receipt.");
-  const t=snap.data();
-  for(const line of t.items||[]){const ref=doc(db,"inventory",line.productId),ss=await tx.get(ref),v=ss.exists()?ss.data():{},before=num(v.quantityOnHand),qty=num(line.qty),cost=num(line.unitCost),after=before+qty,oldCost=num(v.costPrice),avg=after>0?((before*oldCost)+(qty*cost))/after:cost;tx.set(ref,{productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:avg,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});const m=doc(collection(db,"inventoryMovements"));tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"warehouse_recall_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:cost,totalCost:qty*cost,reason:"Recalled stock received at warehouse",transferId:id,locationId:"warehouse",fromLocationId:t.fromLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});}
-  tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid});
- });
+ try{
+  await runTransaction(db,async tx=>{
+   const tr=doc(db,"stockTransfers",id),snap=await tx.get(tr);
+   if(!snap.exists()||snap.data().status!=="in_transit"||snap.data().type!=="recall")throw new Error("Recall is not awaiting warehouse receipt.");
+   const t=snap.data(),changes=[];
+   for(const line of t.items||[]){const ref=doc(db,"inventory",line.productId),ss=await tx.get(ref);changes.push({line,ref,v:ss.exists()?ss.data():{}});}
+   for(const c of changes){
+    const line=c.line,v=c.v,before=num(v.quantityOnHand),qty=num(line.qty),cost=num(line.unitCost),after=before+qty,oldCost=num(v.costPrice),avg=after>0?((before*oldCost)+(qty*cost))/after:cost;
+    tx.set(c.ref,{productId:line.productId,productName:line.productName,unit:line.unit,quantityOnHand:after,costPrice:avg,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+    const m=doc(collection(db,"inventoryMovements"));
+    tx.set(m,{productId:line.productId,productName:line.productName,unit:line.unit,type:"warehouse_recall_receipt",quantity:qty,previousQty:before,newQty:after,unitCost:cost,totalCost:qty*cost,reason:"Recalled stock received at warehouse",transferId:id,locationId:"warehouse",fromLocationId:t.fromLocationId,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+   }
+   tx.update(tr,{status:"received",receivedAt:serverTimestamp(),receivedByUid:auth.currentUser.uid});
+  });toast("Recalled stock returned to warehouse.");
+ }catch(e){alertDialog(e.message||"Could not receive recalled stock.");}
 }
 function bindEvents(){
  const panel=$("sn");if(!panel)return;
