@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
 const METHODS={cash:"Cash",bank_transfer:"Bank transfer",pos:"POS",other:"Other"};
 const CASH={cash_on_hand:"Cash on hand",bank:"Bank",pos_clearing:"POS / card clearing",other_cash:"Other cash"};
-let claims=[],balances=[],stops=[],started=false;
+let claims=[],balances=[],remittances=[],stops=[],started=false;
 function stop(){stops.forEach(fn=>fn());stops=[];started=false;}
 function render(){
  const pending=claims.filter(x=>x.status==="pending");
@@ -19,6 +19,7 @@ function render(){
  if(balances.some(x=>x.staffUid===keep&&Number(x.balance)>0))select.value=keep;
  const history=claims.filter(x=>x.status!=="pending").slice(0,30);
  $("staffCashHistory").innerHTML=history.length?history.map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:7px 0"><div>'+esc(x.staffName||"Staff")+' · '+money(x.amount)+'<div class="mut">'+esc(x.orderCode||x.orderId)+' · '+esc(x.status)+(x.adminNote?" · "+esc(x.adminNote):"")+'</div></div><span class="mut">'+(x.verifiedAt?"Verified":"Reviewed")+'</span></div>').join(""):'<p class="mut">No reviewed claims yet.</p>';
+ $("staffRemitHistory").innerHTML=remittances.length?remittances.slice(0,50).map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:7px 0"><div><strong>'+esc(x.staffName||"Salesperson")+' · '+money(x.amount)+'</strong><div class="mut">Received into '+esc(CASH[x.cashAccount]||x.cashAccount||"account")+' · '+esc(x.reference||"No reference")+(x.receivedAt?.toDate?" · "+x.receivedAt.toDate().toLocaleString():"")+'</div></div><span class="bdg ok">Recorded</span></div>').join(""):'<p class="mut">No remittances recorded yet.</p>';
 }
 async function verify(id){
  const claimRef=doc(db,"staffCollections",id);
@@ -77,5 +78,6 @@ export function initStaffCash(){
  $("staffRemitForm").onsubmit=remit;
  stops.push(onSnapshot(query(collection(db,"staffCollections"),orderBy("createdAt","desc")),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffCashPending").textContent="Could not load claims: "+e.message;}));
  stops.push(onSnapshot(collection(db,"staffCashBalances"),s=>{balances=s.docs.map(d=>({id:d.id,...d.data(),staffUid:d.id}));render();},e=>{$("staffCashBalances").textContent="Could not load staff balances: "+e.message;}));
+ stops.push(onSnapshot(query(collection(db,"staffRemittances"),orderBy("receivedAt","desc")),s=>{remittances=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffRemitHistory").textContent="Could not load remittance history: "+e.message;}));
 }
 export function stopStaffCash(){stop();}
