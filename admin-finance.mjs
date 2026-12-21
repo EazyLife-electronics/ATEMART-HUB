@@ -157,6 +157,9 @@ async function saveTransaction(e){
  const lines=linesFor(type,d);if(!balanced(lines)){alertDialog("This entry does not balance. Nothing was saved.");return;}
  if(type==="liability_payment"&&d.liabilityAccount==="loan_payable"&&d.amount>metrics().loanPayable){alertDialog("The payment exceeds the recorded loan balance.");return;}
  if(type==="liability_payment"&&d.liabilityAccount==="supplier_payable"&&d.amount>metrics().supplierPayable){alertDialog("The payment exceeds the recorded supplier balance.");return;}
+ if(type==="loan_repayment"&&d.principal>metrics().loanPayable){alertDialog("The principal repayment exceeds the recorded outstanding loan balance.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="other_payable"&&d.amount>metrics().otherPayable){alertDialog("The payment exceeds the recorded other-liability balance.");return;}
+ if(type==="liability_payment"&&d.liabilityAccount==="tax_payable"&&d.amount>metrics().taxPayable){alertDialog("The payment exceeds the recorded tax liability.");return;}
  const btn=$("fnSave");btn.disabled=true;btn.textContent="Saving…";
  try{
   const ref=doc(collection(db,"financeTransactions"));
