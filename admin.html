@@ -213,17 +213,17 @@ button{min-height:44px}
 import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification } from "./auth.js";
 import { collection, getDocs, addDoc, setDoc, doc, deleteDoc, updateDoc, orderBy, query, limit, serverTimestamp, writeBatch, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { buildProductIndex, searchProducts, buildOrderIndex, searchOrders, productKeywordIdeas } from "./search.js?v=20261220s";
-import { initInventory, updateOrderStatusWithInventory } from "./admin-inventory.mjs?v=20261222d";
-import { initPurchases } from "./admin-purchases.mjs?v=20261222d";
+import { initInventory, updateOrderStatusWithInventory } from "./admin-inventory.mjs?v=20261222e";
+import { initPurchases } from "./admin-purchases.mjs?v=20261222e";
 import { initReports } from "./admin-reports.mjs?v=20261221b";
 import { initBankAccounts } from "./admin-bank-accounts.mjs?v=20261221a";
-import "./admin-payments.mjs?v=20261222d";
+import "./admin-payments.mjs?v=20261222e";
 import { initStockInsights } from "./admin-stock-insights.mjs?v=20261221a";
 import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v=20261221a";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221c";
 import { initThemeManager } from "./admin-theme-manager.mjs?v=20261221a";
-import { initFinance } from "./admin-finance.mjs?v=20261222d";
+import { initFinance } from "./admin-finance.mjs?v=20261222e";
 
 window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
