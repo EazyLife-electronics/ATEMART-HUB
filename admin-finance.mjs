@@ -93,11 +93,14 @@ function render(){
  const m=metrics(),hasOpening=!!opening;
  const cashRows=Object.entries(CASH).map(([k,v])=>'<div class="mq"><strong>'+v+'</strong><span>'+money(m.cash[k])+'</span></div>').join("");
  const warnings=[];
+ const allApprovedSales=orders.filter(approved).reduce((sum,o)=>sum+num(o.total),0);
+ const uncostedStock=[...inventory.values()].filter(v=>num(v.quantityOnHand)>0&&num(v.costPrice)<=0).length;
  if(!hasOpening)warnings.push("Enter opening cash and liability balances to establish a reliable starting point.");
  if(m.working<0)warnings.push("Negative working capital: short-term liabilities exceed current assets.");
  if(m.equity<0)warnings.push("Negative equity: recorded liabilities exceed recorded assets.");
  if(m.cashTotal<=0)warnings.push("No positive cash balance is recorded.");
- if(m.receivables>m.sales*.5&&m.sales>0)warnings.push("A large share of approved sales remains unpaid.");
+ if(m.receivables>allApprovedSales*.5&&allApprovedSales>0)warnings.push("A large share of approved sales remains unpaid.");
+ if(uncostedStock>0)warnings.push(uncostedStock+" stocked product record(s) have no cost price; inventory value and gross profit may be understated.");
  const warningHtml=warnings.length?'<div class="card err"><strong>Items to review</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="card"><strong>Control checks</strong><p class="mut">No immediate balance-sheet warning from the figures currently recorded. Continue reconciling cash, stock and debts.</p></div>';
  panel.innerHTML=
  '<div class="card"><h2 style="margin-top:0">Finance &amp; business control</h2><p class="mut">Accrual-oriented management view. Sales and receivables come from approved orders; stock is valued using current recorded cost; cash and manual financial movements come from the finance ledger. Estimates are labelled.</p><div class="acts"><button type="button" class="sec" id="fnRefresh">Refresh figures</button><button type="button" class="sec" id="fnCsv">Export financial snapshot CSV</button><button type="button" class="sec" id="fnPdf">Preview / save financial report PDF</button></div></div>'+
@@ -132,6 +135,7 @@ async function saveOpening(e){
  const data={asOfDate:$("fnOpenDate").value,cash_on_hand:num($("fnOpenCash").value),bank:num($("fnOpenBank").value),pos_clearing:num($("fnOpenPos").value),other_cash:num($("fnOpenOther").value),supplierPayable:num($("fnOpenSupplier").value),loanPayable:num($("fnOpenLoan").value),otherPayable:num($("fnOpenLiability").value),taxPayable:num($("fnOpenTax").value),fixedAssets:num($("fnOpenFixed").value),otherAssets:num($("fnOpenAssets").value),createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid};
  const total=Object.values(data).filter(x=>typeof x==="number").reduce((s,x)=>s+x,0);
  if(!data.asOfDate){alertDialog("Choose the opening date.");return;}
+ if(data.asOfDate!==isoToday()){alertDialog("Set the opening position using actual balances for today so live stock and customer receivables are not mixed with an earlier date.");return;}
  if(!await confirmDialog({title:"Establish opening balances?",text:"These figures become the baseline for all future finance reports. Check them against actual cash, bank, POS, stock and debt records first.",ok:"Save opening balances"}))return;
  try{await setDoc(doc(db,"financeSettings","openingBalances"),data);alertDialog("Opening position saved. Future financial movements will be tracked from this baseline.");}
  catch(err){alertDialog("Could not save opening balances: "+err.message);}
