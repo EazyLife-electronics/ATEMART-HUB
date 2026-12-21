@@ -276,7 +276,7 @@ function renderStaffCollections(){
  const keep=select.value,eligible=salesOrders.filter(o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase())&&Math.max(0,Number(o.total||0)-Number(o.paymentTotal||0))>0);
  select.innerHTML='<option value="">Choose an approved order</option>'+eligible.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.trackingCode||o.id)+' · '+esc(o.name||"Customer")+' · due ₦'+Math.max(0,Number(o.total||0)-Number(o.paymentTotal||0)).toLocaleString("en-NG")+'</option>').join("");
  if(eligible.some(o=>o.id===keep))select.value=keep;
- const labels={pending:"Awaiting admin verification",verified:"Verified · held by you",rejected:"Rejected",remitted:"Remitted"};
+ const labels={pending:"Awaiting admin verification",verified:"Verified · accepted",rejected:"Rejected",remitted:"Remitted"};
  $("staffCollectionHistory").innerHTML=staffCollections.length?staffCollections.map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:8px 0"><div><strong>₦'+Number(x.amount||0).toLocaleString("en-NG")+'</strong><div class="mut">'+esc(x.orderCode||x.orderId)+' · '+esc(x.method||"")+' · '+esc(x.reference||"")+'</div></div><span class="bdg '+(x.status==="verified"||x.status==="remitted"?"ok":x.status==="rejected"?"bad":"warn")+'">'+esc(labels[x.status]||x.status)+'</span></div>').join(""):'No collection submissions yet.';
 }
 $("staffCollectionForm").onsubmit=async e=>{
