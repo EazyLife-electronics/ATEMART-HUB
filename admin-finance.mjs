@@ -21,7 +21,7 @@ const EXPENSES = {
   other_expense:"Other operating expense"
 };
 const LIABILITY = {supplier_payable:"Supplier / trade payable",loan_payable:"Loans payable",other_payable:"Other liabilities",tax_payable:"Tax payable"};
-let orders=[], inventory=new Map(), transactions=[], purchases=[], suppliers=[], opening=null, stops=[], started=false, renderPending=false, focusHandlerBound=false;
+let orders=[], inventory=new Map(), transactions=[], purchases=[], suppliers=[], opening=null, stops=[], started=false, renderPending=false, focusHandlerBound=false, loaded={orders:false,inventory:false,transactions:false,opening:false,purchases:false,suppliers:false}, loadError="";
 const approved=o=>["confirmed","dispatched","delivered"].includes(String(o.status||"").toLowerCase());
 function dateOf(v){if(!v)return null;const d=typeof v.toDate==="function"?v.toDate():new Date(v);return Number.isNaN(d.getTime())?null:d;}
 function isoToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -98,6 +98,8 @@ function metrics(){
 }
 function render(){
  const panel=$("fn");if(!panel)return;
+ if(loadError){panel.innerHTML='<div class="card err">'+esc(loadError)+'</div>';return;}
+ if(Object.values(loaded).some(v=>!v)){panel.innerHTML='<div class="card mut">Loading financial and operational records…</div>';return;}
  if(panel.contains(document.activeElement)&&document.activeElement.closest("#fnTxn,#fnOpening")){renderPending=true;return;}
  renderPending=false;
  const m=metrics(),hasOpening=!!opening;
@@ -149,7 +151,7 @@ function drawDynamic(){
  if(type==="liability_payment"&&$("fnLiability")){const sync=()=>{const w=$("fnPurchaseWrap");if(w)w.hidden=$("fnLiability").value!=="supplier_payable";};$("fnLiability").onchange=sync;sync();}
 }
 async function saveOpening(e){
- e.preventDefault();if(opening){alertDialog("Opening balances have already been established. Use an adjustment transaction for corrections.");return;}
+ e.preventDefault();if(!loaded.orders||!loaded.inventory){alertDialog("Wait for orders and inventory to finish loading before setting opening balances.");return;}if(opening){alertDialog("Opening balances have already been established. Use an adjustment transaction for corrections.");return;}
  const data={asOfDate:$("fnOpenDate").value,cash_on_hand:num($("fnOpenCash").value),bank:num($("fnOpenBank").value),pos_clearing:num($("fnOpenPos").value),other_cash:num($("fnOpenOther").value),supplierPayable:num($("fnOpenSupplier").value),loanPayable:num($("fnOpenLoan").value),otherPayable:num($("fnOpenLiability").value),taxPayable:num($("fnOpenTax").value),customerDeposits:num($("fnOpenDeposits").value),customerRefundPayable:num($("fnOpenRefunds").value),fixedAssets:num($("fnOpenFixed").value),otherAssets:num($("fnOpenAssets").value),inventoryValue:metrics().operationalStock,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid};
  const total=Object.values(data).filter(x=>typeof x==="number").reduce((s,x)=>s+x,0);
  if(!data.asOfDate){alertDialog("Choose the opening date.");return;}
@@ -211,17 +213,17 @@ function exportCsv(){
  const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="atemart-financial-position-"+isoToday()+".csv";a.click();URL.revokeObjectURL(url);
 }
-function stop(){stops.forEach(f=>f());stops=[];started=false;orders=[];inventory=new Map();transactions=[];purchases=[];suppliers=[];opening=null;}
+function stop(){stops.forEach(f=>f());stops=[];started=false;orders=[];inventory=new Map();transactions=[];purchases=[];suppliers=[];opening=null;loaded={orders:false,inventory:false,transactions:false,opening:false,purchases:false,suppliers:false};loadError="";renderPending=false;}
 onAuthStateChanged(auth,user=>{if(!user)stop();});
 export function initFinance(){
  if(started)return;started=true;
  const panel=$("fn");if(panel&&!focusHandlerBound){panel.addEventListener("focusout",e=>{const from=e.target.closest&&e.target.closest("#fnTxn,#fnOpening"),to=e.relatedTarget;if(from&&(!to||!panel.contains(to))&&renderPending)queueMicrotask(()=>render());},true);focusHandlerBound=true;}
- const watch=(ref,fn,label)=>stops.push(onSnapshot(ref,s=>fn(s),e=>{const p=$("fn");if(p)p.innerHTML='<div class="card err">Could not load '+esc(label)+': '+esc(e.message)+'</div>';}));
- watch(query(collection(db,"orders"),orderBy("createdAt","desc")),s=>{orders=s.docs.map(d=>({id:d.id,...d.data()}));render();},"orders");
- watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));render();},"inventory");
- watch(query(collection(db,"financeTransactions"),orderBy("effectiveDate","desc")),s=>{transactions=s.docs.map(d=>({id:d.id,...d.data()}));render();},"financial ledger");
- watch(doc(db,"financeSettings","openingBalances"),s=>{opening=s.exists()?s.data():null;render();},"opening balances");
- watch(query(collection(db,"purchases"),orderBy("createdAt","desc")),s=>{purchases=s.docs.map(d=>({id:d.id,...d.data()}));render();},"purchases");
- watch(query(collection(db,"suppliers"),orderBy("name")),s=>{suppliers=s.docs.map(d=>({id:d.id,...d.data()}));render();},"suppliers");
+ const watch=(ref,fn,label,key)=>stops.push(onSnapshot(ref,s=>{fn(s);loaded[key]=true;render();},e=>{loadError="Could not load "+label+": "+e.message;const p=$("fn");if(p)p.innerHTML='<div class="card err">'+esc(loadError)+'</div>';}));
+ watch(query(collection(db,"orders"),orderBy("createdAt","desc")),s=>{orders=s.docs.map(d=>({id:d.id,...d.data()}));},"orders","orders");
+ watch(collection(db,"inventory"),s=>{inventory=new Map(s.docs.map(d=>[d.id,d.data()]));},"inventory","inventory");
+ watch(query(collection(db,"financeTransactions"),orderBy("effectiveDate","desc")),s=>{transactions=s.docs.map(d=>({id:d.id,...d.data()}));},"financial ledger","transactions");
+ watch(doc(db,"financeSettings","openingBalances"),s=>{opening=s.exists()?s.data():null;},"opening balances","opening");
+ watch(query(collection(db,"purchases"),orderBy("createdAt","desc")),s=>{purchases=s.docs.map(d=>({id:d.id,...d.data()}));},"purchases","purchases");
+ watch(query(collection(db,"suppliers"),orderBy("name")),s=>{suppliers=s.docs.map(d=>({id:d.id,...d.data()}));},"suppliers","suppliers");
 }
 export function stopFinance(){stop();}
