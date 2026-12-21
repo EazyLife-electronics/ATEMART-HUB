@@ -75,14 +75,16 @@ async function adjust(id,direction) {
   if(!r)return;
   const qty=Number(r.qty); if(!Number.isInteger(qty)||qty<=0){alertDialog("Enter a positive whole number.");return;}
   const reason=r.reason||"Manual adjustment", reference=r.reference||"";
-  const invRef=doc(db,"inventory",id), moveRef=doc(collection(db,"inventoryMovements"));
+  const invRef=doc(db,"inventory",id), moveRef=doc(collection(db,"inventoryMovements")), financeRef=doc(collection(db,"financeTransactions"));
   try {
     await runTransaction(db,async tx=>{
       const snap=await tx.get(invRef), old=snap.exists()?snap.data():{};
       const before=number(old.quantityOnHand), delta=direction*qty, after=before+delta;
       if(after<0)throw new Error("Insufficient stock. Current quantity is "+before+".");
       tx.set(invRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",quantityOnHand:after,reorderLevel:old.reorderLevel==null?2:number(old.reorderLevel),costPrice:number(old.costPrice),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
-      tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      const adjustmentCost=qty*number(old.costPrice);
+      tx.set(moveRef,{productId:id,productName:p.name||"",unit:p.unit||"unit",type:direction>0?"stock_in":"stock_out",quantity:delta,previousQty:before,newQty:after,unitCost:number(old.costPrice),totalCost:adjustmentCost,reason,reference,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+      if(adjustmentCost>0){const lines=direction>0?[{account:"inventory_asset",debit:adjustmentCost,credit:0},{account:"inventory_adjustment_equity",debit:0,credit:adjustmentCost}]:[{account:"expense_stock_adjustment",debit:adjustmentCost,credit:0},{account:"inventory_asset",debit:0,credit:adjustmentCost}];tx.set(financeRef,{type:"inventory_adjustment",description:reason,reference,productId:id,productName:p.name||"",effectiveDate:new Date().toISOString().slice(0,10),amount:adjustmentCost,lines,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid});}
     });
     toast("Stock updated"); 
   } catch(e) { alertDialog(e.message||"Could not update stock."); }
