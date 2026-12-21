@@ -174,7 +174,7 @@ button{min-height:44px}
 <div id="iv" hidden><h2>Inventory</h2><p class="mut">Private stock control and movement history.</p></div>
 <div id="pu" hidden><h2>Purchases &amp; Suppliers</h2></div>
 <div id="sn" hidden><h2>Warehouse &amp; salesperson stock</h2><p class="mut">Manage warehouse holdings, salesperson custody, approved transfers, returns and stock in transit.</p></div>
-<div id="st" hidden><h2>Supplier orders &amp; stock in transit</h2><p class="mut">Track supplier commitments, ownership transfer, prepayments, credit and partial warehouse receipts.</p></div>
+<div id="supTransit" hidden><h2>Supplier orders &amp; stock in transit</h2><p class="mut">Track supplier commitments, ownership transfer, prepayments, credit and partial warehouse receipts.</p></div>
 <div id="rp" hidden><h2>Reports</h2></div>
 <div id="fn" hidden><h2>Finance &amp; business control</h2><p class="mut">Financial position, expenses, liabilities and business health.</p></div>
 <div id="ba" hidden><h2>Official bank transfer accounts</h2><p class="mut">These details are displayed publicly to customers who choose bank transfer. Use only ÀtẹMart business accounts. Changes affect new orders; existing orders keep their saved account snapshot.</p><div id="bankAccountEditor" class="card">Loading payment account settings…</div></div>
@@ -271,7 +271,7 @@ $("gate").onclick = async e => {
   if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
-const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t11: "sn", t6: "pu", t12: "st", t7: "rp", t8: "ba", t9: "th", t10: "fn" };
+const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t11: "sn", t6: "pu", t12: "supTransit", t7: "rp", t8: "ba", t9: "th", t10: "fn" };
 const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t11: "stock-network", t6: "purchases", t12: "supplier-transit", t7: "reports", t8: "payment-accounts", t9: "theme-manager", t10: "finance" };
 const tabFromHash = () => Object.keys(TABNAME).find(k => TABNAME[k] === location.hash.slice(1)) || "t0";
 function setTabCount(id, base, n) { $(id).innerHTML = esc(base) + (n ? `<span class="cnt" aria-label="${n} need attention">${n}</span>` : ""); }
