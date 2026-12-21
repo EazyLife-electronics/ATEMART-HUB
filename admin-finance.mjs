@@ -52,7 +52,9 @@ function liabilityBalance(code,base=0){return Math.max(0,base-transactions.reduc
 function metrics(){
  const cash={};for(const code of Object.keys(CASH))cash[code]=num(opening?.[code]||0)+accountNet(code);
  const cashTotal=Object.values(cash).reduce((a,b)=>a+b,0);
- const stock=[...inventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
+ const operationalStock=[...inventory.values()].reduce((s,v)=>s+num(v.quantityOnHand)*num(v.costPrice),0);
+ const stock=opening?num(opening.inventoryValue)+accountNet("inventory_asset"):operationalStock;
+ const stockVariance=operationalStock-stock;
  const receivables=orders.filter(approved).reduce((s,o)=>{const total=num(o.total),paid=o.paymentTotal==null?0:num(o.paymentTotal);return s+Math.max(0,total-paid);},0);
  const sales=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="sales_revenue"?num(l.credit)-num(l.debit):l.account==="sales_returns"?num(l.credit)-num(l.debit):0),0),0);
  const cogs=transactions.reduce((sum,t)=>sum+(t.lines||[]).reduce((v,l)=>v+(l.account==="expense_cogs"?num(l.debit)-num(l.credit):0),0),0);
@@ -92,7 +94,7 @@ function metrics(){
  const ageBuckets=()=>({current:0,days31:0,days61:0});
  const customerAging=ageBuckets();orders.filter(approved).forEach(o=>{const bal=Math.max(0,num(o.total)-num(o.paymentTotal)),d=dateOf(o.createdAt);if(!bal)return;const age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;customerAging[age<=30?"current":age<=60?"days31":"days61"]+=bal;});
  const supplierAging=ageBuckets();purchases.filter(p=>num(p.balance)>0).forEach(p=>{const d=dateOf(p.createdAt),age=d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;supplierAging[age<=30?"current":age<=60?"days31":"days61"]+=num(p.balance);});
- return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,customerDeposits,customerRefundPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover,cashFlow,customerAging,supplierAging,expenseBreakdown,ownerCapital,ownerDrawings,retainedEquity,stockCover};
+ return {cash,cashTotal,stock,receivables,sales,cogs,expenses,interest,otherIncome,supplierPayable,loanPayable,otherPayable,taxPayable,customerDeposits,customerRefundPayable,liabilities,fixedAssets,otherAssets,assets,equity,gross,net,currentLiabilities,currentAssets,working,currentRatio,quickRatio,debtEquity,grossMargin,netMargin,cashCover,cashFlow,customerAging,supplierAging,expenseBreakdown,ownerCapital,ownerDrawings,retainedEquity,stockCover,operationalStock,stockVariance};
 }
 function render(){
  const panel=$("fn");if(!panel)return;
@@ -146,7 +148,7 @@ function drawDynamic(){
 }
 async function saveOpening(e){
  e.preventDefault();if(opening){alertDialog("Opening balances have already been established. Use an adjustment transaction for corrections.");return;}
- const data={asOfDate:$("fnOpenDate").value,cash_on_hand:num($("fnOpenCash").value),bank:num($("fnOpenBank").value),pos_clearing:num($("fnOpenPos").value),other_cash:num($("fnOpenOther").value),supplierPayable:num($("fnOpenSupplier").value),loanPayable:num($("fnOpenLoan").value),otherPayable:num($("fnOpenLiability").value),taxPayable:num($("fnOpenTax").value),customerDeposits:num($("fnOpenDeposits").value),customerRefundPayable:num($("fnOpenRefunds").value),fixedAssets:num($("fnOpenFixed").value),otherAssets:num($("fnOpenAssets").value),createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid};
+ const data={asOfDate:$("fnOpenDate").value,cash_on_hand:num($("fnOpenCash").value),bank:num($("fnOpenBank").value),pos_clearing:num($("fnOpenPos").value),other_cash:num($("fnOpenOther").value),supplierPayable:num($("fnOpenSupplier").value),loanPayable:num($("fnOpenLoan").value),otherPayable:num($("fnOpenLiability").value),taxPayable:num($("fnOpenTax").value),customerDeposits:num($("fnOpenDeposits").value),customerRefundPayable:num($("fnOpenRefunds").value),fixedAssets:num($("fnOpenFixed").value),otherAssets:num($("fnOpenAssets").value),inventoryValue:metrics().operationalStock,createdAt:serverTimestamp(),createdByUid:auth.currentUser.uid};
  const total=Object.values(data).filter(x=>typeof x==="number").reduce((s,x)=>s+x,0);
  if(!data.asOfDate){alertDialog("Choose the opening date.");return;}
  if(data.asOfDate!==isoToday()){alertDialog("Set the opening position using actual balances for today so live stock and customer receivables are not mixed with an earlier date.");return;}
