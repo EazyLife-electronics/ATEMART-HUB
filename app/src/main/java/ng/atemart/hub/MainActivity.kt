@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SeasonalIconSync.schedule(this)
         window.statusBarColor = Color.rgb(6, 75, 41)
         window.navigationBarColor = Color.rgb(6, 75, 41)
 
