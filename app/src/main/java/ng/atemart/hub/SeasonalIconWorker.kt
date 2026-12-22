@@ -171,7 +171,7 @@ private object ThemeCalendar {
         Event("valentine", 50), Event("womens-day", 45), Event("mothers-day", 50),
         Event("fathers-day", 45), Event("blackfriday", 65), Event("halloween", 40, false),
         // Admin-scheduled events have no fixed calendar date; they activate from custom ranges.
-        Event("football-world", 80), Event("matchday", 82), Event("flash-sale", 78),
+        Event("football-ng", 80), Event("football-world", 80), Event("matchday", 82), Event("flash-sale", 78),
         Event("custom-a", 78), Event("custom-b", 78)
     )
 
