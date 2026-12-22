@@ -36,8 +36,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var loadingBar: ProgressBar
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
-    private var currentLauncherAlias: String? = null
-
     private inner class LauncherBridge {
         // The website calls this from a background thread, so everything is moved to the main thread first.
         @JavascriptInterface
@@ -47,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 if (!::webView.isInitialized) return@runOnUiThread
                 val current = webView.url?.let(Uri::parse) ?: return@runOnUiThread
                 if (current.scheme != "https" || current.host != SITE_HOST) return@runOnUiThread
-                setLauncherAlias(ICON_BY_EVENT[id] ?: DEFAULT_ALIAS)
+                SeasonalIconSync.onWebReport(applicationContext, id)
             }
         }
     }
@@ -71,6 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SeasonalIconSync.schedule(this)
+        SeasonalIconSync.announceLast(this)          // debug app only: shows the result of the last icon check
         window.statusBarColor = Color.rgb(6, 75, 41)
         window.navigationBarColor = Color.rgb(6, 75, 41)
 
@@ -206,44 +205,6 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    // The icon entries (activity-alias in the manifest) always live in the app's code package, ng.atemart.hub.
-    // The installed app id can differ from it (the debug app is ng.atemart.hub.debug), so the class name is built
-    // from MainActivity's own package and never from packageName.
-    private fun aliasComponent(name: String) =
-        ComponentName(packageName, MainActivity::class.java.name.substringBeforeLast('.') + "." + name)
-
-    private fun isAliasEnabled(component: ComponentName, name: String): Boolean =
-        when (packageManager.getComponentEnabledSetting(component)) {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> name == DEFAULT_ALIAS   // the manifest enables only the default one
-            else -> false
-        }
-
-    private fun setLauncherAlias(alias: String) {
-        if (currentLauncherAlias == alias) return
-        try {
-            // Turn the new icon on first, then the others off, so the app always has one launcher entry.
-            val target = aliasComponent(alias)
-            if (!isAliasEnabled(target, alias)) {
-                packageManager.setComponentEnabledSetting(
-                    target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP
-                )
-            }
-            ALL_ALIASES.filter { it != alias }.forEach { name ->
-                val component = aliasComponent(name)
-                if (isAliasEnabled(component, name)) {
-                    packageManager.setComponentEnabledSetting(
-                        component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP
-                    )
-                }
-            }
-            currentLauncherAlias = alias
-        } catch (e: Exception) {
-            // Keep the current icon, but leave a trace: adb logcat -s AtemartIcon
-            Log.w("AtemartIcon", "Could not switch the launcher icon to $alias", e)
-        }
-    }
-
     private fun openExternal(uri: Uri) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -282,33 +243,5 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val HOME_URL = "https://eazylife-electronics.github.io/ATEMART-HUB/"
         private const val SITE_HOST = "eazylife-electronics.github.io"
-        private const val DEFAULT_ALIAS = "Icon_default"
-
-        // Festival id used by the website (theme.js)  ->  icon entry in AndroidManifest.xml
-        private val ICON_BY_EVENT = mapOf(
-            "christmas" to "Icon_christmas",
-            "newyear" to "Icon_newyear",
-            "easter" to "Icon_easter",
-            "ramadan" to "Icon_ramadan",
-            "eid-fitr" to "Icon_eid_fitr",
-            "eid-adha" to "Icon_eid_adha",
-            "islamic-new-year" to "Icon_islamic_new_year",
-            "mawlid" to "Icon_mawlid",
-            "independence" to "Icon_independence",
-            "democracy" to "Icon_democracy",
-            "workers" to "Icon_workers",
-            "children" to "Icon_children",
-            "valentine" to "Icon_valentine",
-            "womens-day" to "Icon_womens_day",
-            "mothers-day" to "Icon_mothers_day",
-            "fathers-day" to "Icon_fathers_day",
-            "blackfriday" to "Icon_blackfriday",
-            "halloween" to "Icon_halloween",
-            "football-ng" to "Icon_football_ng",
-            "football-world" to "Icon_football_ng",
-            "matchday" to "Icon_football_ng",
-            "flash-sale" to "Icon_flash_sale"
-        )
-        private val ALL_ALIASES: Set<String> = ICON_BY_EVENT.values.toSet() + DEFAULT_ALIAS
     }
 }
