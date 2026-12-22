@@ -3,6 +3,7 @@ package ng.atemart.hub
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -149,14 +150,15 @@ private object LauncherIcon {
                 val state = if (name == alias) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                     else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                 context.packageManager.setComponentEnabledSetting(
-                    ComponentName(context, context.packageName + "." + name),
+                    ComponentName(context, MainActivity::class.java.name.substringBeforeLast(".") + "." + name),
                     state,
                     PackageManager.DONT_KILL_APP
                 )
             }
             prefs.edit().putString("active_alias", alias).apply()
-        } catch (_: Exception) {
-            // Retain the last known working launcher component on OEM launcher errors.
+        } catch (e: Exception) {
+            // Retain the last known working launcher component, but make failures diagnosable.
+            Log.w("AtemartIcon", "Background worker could not switch launcher icon to $alias", e)
         }
     }
 }
