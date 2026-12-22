@@ -169,7 +169,10 @@ private object ThemeCalendar {
         Event("islamic-new-year", 55), Event("mawlid", 55), Event("independence", 75),
         Event("democracy", 70), Event("workers", 55), Event("children", 50),
         Event("valentine", 50), Event("womens-day", 45), Event("mothers-day", 50),
-        Event("fathers-day", 45), Event("blackfriday", 65), Event("halloween", 40, false)
+        Event("fathers-day", 45), Event("blackfriday", 65), Event("halloween", 40, false),
+        // Admin-scheduled events have no fixed calendar date; they activate from custom ranges.
+        Event("football-world", 80), Event("matchday", 82), Event("flash-sale", 78),
+        Event("custom-a", 78), Event("custom-b", 78)
     )
 
     fun aliasFor(id: String?): String = when (id) {
