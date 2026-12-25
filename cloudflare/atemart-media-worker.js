@@ -32,6 +32,18 @@ function json(data, status, origin) {
     headers: { "Content-Type": "application/json; charset=utf-8", ...cors(origin) }
   });
 }
+function providerMessage(value, fallback) {
+  if (typeof value === "string" && value.trim()) return value;
+  if (value && typeof value === "object") {
+    for (const key of ["message", "error", "description", "detail"]) {
+      const item = value[key];
+      if (typeof item === "string" && item.trim()) return item;
+    }
+    try { return JSON.stringify(value).slice(0, 1200); } catch (_) {}
+  }
+  return fallback;
+}
+
 function decodeJwtPayload(token) {
   const part = token.split(".")[1];
   if (!part) throw new Error("Invalid token");
@@ -121,13 +133,13 @@ export default {
         const headers = { Authorization: "Basic " + btoa(env.IMAGEKIT_PRIVATE_KEY + ":") };
         const detailResponse = await fetch("https://api.imagekit.io/v1/files/" + encodeURIComponent(fileId), { headers });
         const detail = await detailResponse.json().catch(() => ({}));
-        if (!detailResponse.ok) return json({ error: detail.message || "ImageKit could not verify this file." }, detailResponse.status, origin);
+        if (!detailResponse.ok) return json({ error: providerMessage(detail, "ImageKit could not verify this file."), providerStatus: detailResponse.status, providerResponse: detail }, detailResponse.status, origin);
         const filePath = String(detail.filePath || "");
         if (!filePath.startsWith("/atemart-hub/") || filePath.includes("..")) return json({ error: "This file is outside the ÀtẹMart media library. It was not deleted." }, 403, origin);
         const deleteResponse = await fetch("https://api.imagekit.io/v1/files/" + encodeURIComponent(fileId), { method: "DELETE", headers });
         if (!deleteResponse.ok) {
           const failure = await deleteResponse.json().catch(() => ({}));
-          return json({ error: failure.message || "ImageKit could not delete this file." }, deleteResponse.status, origin);
+          return json({ error: providerMessage(failure, "ImageKit could not delete this file."), providerStatus: deleteResponse.status, providerResponse: failure }, deleteResponse.status, origin);
         }
         return json({ deleted: true, fileId, filePath }, 200, origin);
       }
