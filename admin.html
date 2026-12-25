@@ -856,8 +856,8 @@ const MEDIA_ROOT = "/atemart-hub/";
 const MEDIA_FOLDERS = ["/atemart-hub/products/","/atemart-hub/general/","/atemart-hub/spins/","/atemart-hub/spin-videos/"];
 let mediaManagerAssets = [], mediaManagerLoading = false;
 function mediaUrlKey(value) {
-  try { const u = new URL(String(value || "")); return u.hostname.toLowerCase() + u.pathname.replace(/\\/+$/, ""); }
-  catch (_) { return String(value || "").split("?")[0].replace(/\\/+$/, ""); }
+  try { const u = new URL(String(value || "")); return u.hostname.toLowerCase() + u.pathname.replace(/\/+$/, ""); }
+  catch (_) { return String(value || "").split("?")[0].replace(/\/+$/, ""); }
 }
 function mediaUsage(asset) {
   const key = mediaUrlKey(asset.url);
@@ -967,7 +967,7 @@ async function loadMediaManager() {
 }
 async function deleteManagedMedia(asset, usage, button) {
   if (!asset.fileId) { alertDialog({ title: "Cannot delete this file", text: "ImageKit did not return a file ID for this item. No changes were made." }); return; }
-  const names = usage.map(x => "• " + x.name).join("\\n");
+  const names = usage.map(x => "• " + x.name).join("\n");
   const text = usage.length
     ? "This file is referenced by " + usage.length + " product(s):\\n" + names + "\\n\\nIf you continue, those photo/360° links will first be removed from the product records, then the ImageKit file will be deleted. This cannot be undone."
     : "No product photo or 360° references were found. This will permanently delete the ImageKit file. This cannot be undone.";
