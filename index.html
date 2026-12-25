@@ -599,7 +599,7 @@ const pdpQty = () => Math.max(1, Math.floor(Number($("pdpQty").value)) || 1);
 
 function renderPdp() {
   const p = find(pdpId), im = imgs(p);
-  const thumbs = (im.length > 1 || p.spinUrl) ? `<div class="thumbs">${im.map((s, i) => `<button data-ti="${i}" aria-label="Photo ${i + 1}" aria-current="${i === 0 && !p.spinUrl}"><img src="${esc(s)}" alt=""></button>`).join("")}${p.spinUrl ? `<button type="button" class="spin-thumb" data-spin="1" aria-label="View 360 degree product view" aria-current="false"><span class="spin-mark" aria-hidden="true">↻</span><small>360°</small></button>` : ""}</div>` : "";
+  const thumbs = (im.length > 1 || p.spinUrl) ? `<div class="thumbs">${im.map((s, i) => `<button data-ti="${i}" aria-label="Photo ${i + 1}" aria-current="${i === 0}"><img src="${esc(s)}" alt=""></button>`).join("")}${p.spinUrl ? `<button type="button" class="spin-thumb" data-spin="1" aria-label="View 360 degree product view" aria-current="false"><span class="spin-mark" aria-hidden="true">↻</span><small>360°</small></button>` : ""}</div>` : "";
   const rows = p.tiers.map((t, i) => {
     const nx = p.tiers[i + 1];
     const off = t.price < p.tiers[0].price ? Math.round((1 - t.price / p.tiers[0].price) * 100) + "% off" : "Standard price";
