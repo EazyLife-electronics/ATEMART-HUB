@@ -1160,13 +1160,13 @@ if (productForm) productForm.onsubmit = async e => {
   if (tr.warn.length && !(await confirmDialog({ title: "Check these prices", text: tr.warn.join("\n"), ok: "Save anyway" }))) return;
   saving = true; $("fs").disabled = true; $("fs").textContent = "Saving…"; $("ferr").textContent = "";
   try {
+    if ($("spinVideos").files.length) { $("ferr").textContent = "Upload the selected 360° videos first, then save the product."; return; }
     if (selectedPhotoFiles.length) {          // photos picked but not uploaded yet: upload them now, so they are never lost
       $("ferr").textContent = "Uploading photos…";
       try { await doUpload(); }
       catch (x) { $("ferr").textContent = (x.message || "Photo upload failed.") + " Nothing was saved."; return; }
       $("ferr").textContent = "";
     }
-    if ($("spinVideos").files.length) { $("ferr").textContent = "Upload the selected 360° videos first, then save the product."; return; }
     $("ferr").textContent = "";
     const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
     if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
