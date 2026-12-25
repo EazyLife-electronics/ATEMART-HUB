@@ -969,7 +969,7 @@ async function deleteManagedMedia(asset, usage, button) {
   if (!asset.fileId) { alertDialog({ title: "Cannot delete this file", text: "ImageKit did not return a file ID for this item. No changes were made." }); return; }
   const names = usage.map(x => "• " + x.name).join("\n");
   const text = usage.length
-    ? "This file is referenced by " + usage.length + " product(s):\\n" + names + "\\n\\nIf you continue, those photo/360° links will first be removed from the product records, then the ImageKit file will be deleted. This cannot be undone."
+    ? "This file is referenced by " + usage.length + " product(s):\n" + names + "\n\nIf you continue, those photo/360° links will first be removed from the product records, then the ImageKit file will be deleted. This cannot be undone."
     : "No product photo or 360° references were found. This will permanently delete the ImageKit file. This cannot be undone.";
   const ok = await confirmDialog({ title: usage.length ? "Delete media currently in use?" : "Delete this media file?", text, ok: usage.length ? "Remove links & delete" : "Delete permanently", danger: true });
   if (!ok) return;
