@@ -246,7 +246,7 @@ window.__atemartAdminStarted = true;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nf = x => "₦" + Number(x).toLocaleString("en-NG");
-let products = [], orders = [], misses = [], pIdx = null, oIdx = null, editId = null, current = null;
+let products = [], orders = [], misses = [], pIdx = null, oIdx = null, editId = null, current = null, productsLoaded = false;
 
 const show = id => ["login", "gate", "app"].forEach(x => { $(x).hidden = x !== id; });
 function gate(text, buttons) { $("gt").innerHTML = text; $("gb").innerHTML = buttons; show("gate"); }
@@ -351,6 +351,7 @@ $("productManagerSearch").addEventListener("input", renderProductManager);
 async function loadProducts() {
   const s = await getDocs(query(collection(db, "products"), orderBy("name")));
   products = s.docs.map(d => ({ id: d.id, ...d.data() }));
+  productsLoaded = true;
   pIdx = buildProductIndex(products);
   renderProductManager(); renderDashboard(); loadMisses();
 }
@@ -950,6 +951,7 @@ async function loadMediaManager() {
   $("mediaManagerStatus").textContent = "Loading ImageKit folders…";
   $("mediaManagerGrid").replaceChildren();
   try {
+    if (!productsLoaded) await loadProducts();
     const selected = $("mediaManagerFolder").value;
     const folders = selected === "all" ? MEDIA_FOLDERS : [selected];
     const results = await Promise.all(folders.map(listMediaFolder));
