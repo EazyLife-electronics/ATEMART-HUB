@@ -97,9 +97,10 @@ button{min-height:44px}
 </section>
 
 <section id="app" hidden>
-<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t11">Stock network</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t12">Supplier transit</button><button class="sec" id="t7">Reports</button><button class="sec" id="t10">Accounts &amp; Finance</button><button class="sec" id="t13">Staff cash</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button></div>
+<div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t11">Stock network</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t12">Supplier transit</button><button class="sec" id="t7">Reports</button><button class="sec" id="t10">Accounts &amp; Finance</button><button class="sec" id="t13">Staff cash</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button><button class="sec" id="t14">Media manager</button></div>
 
 <div id="th" hidden><h2>Theme &amp; Experience Manager</h2><div id="themeManager" class="mut">Loading theme controls…</div></div>
+<div id="mm" hidden><h2>Media manager</h2><p class="mut">Browse ÀtẹMart ImageKit files, check product references and safely remove unused or retired media. Usage checks cover product photos and 360° links.</p><div class="card"><div class="two"><div><label for="mediaManagerFolder">Folder</label><select id="mediaManagerFolder"><option value="all">All ÀtẹMart folders</option><option value="/atemart-hub/products/">Products</option><option value="/atemart-hub/general/">General</option><option value="/atemart-hub/spins/">Processed 360° views</option><option value="/atemart-hub/spin-videos/">Source 360° videos</option></select></div><div><label for="mediaManagerSearch">Search files</label><input id="mediaManagerSearch" type="search" placeholder="Filename or folder"></div></div><div class="item"><span id="mediaManagerStatus" class="mut" role="status">Open this tab to load your ImageKit library.</span><button type="button" class="sec" id="mediaManagerRefresh">Refresh library</button></div></div><div id="mediaManagerGrid" class="grid"></div></div>
 <div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals count confirmed, out-for-delivery and delivered orders.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of confirmed sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
 
 <div id="pv">
@@ -283,13 +284,13 @@ $("gate").onclick = async e => {
   if (d.rv) { try { await sendEmailVerification(current); e.target.textContent = "Link sent"; } catch (x) { e.target.textContent = "Try again later"; } }
   if (d.rf) { await current.reload(); await current.getIdToken(true); check(current); }
 };
-const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t11: "sn", t6: "pu", t12: "supTransit", t7: "rp", t8: "ba", t9: "th", t10: "fn", t13: "sc" };
-const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t11: "stock-network", t6: "purchases", t12: "supplier-transit", t7: "reports", t8: "payment-accounts", t9: "theme-manager", t10: "finance", t13: "staff-cash" };
+const VIEWS = { t0: "dv", t1: "pv", t2: "ov", t3: "cv", t4: "sv", t5: "iv", t11: "sn", t6: "pu", t12: "supTransit", t7: "rp", t8: "ba", t9: "th", t10: "fn", t13: "sc", t14: "mm" };
+const TABNAME = { t0: "overview", t1: "products", t2: "orders", t3: "customers", t4: "staff", t5: "inventory", t11: "stock-network", t6: "purchases", t12: "supplier-transit", t7: "reports", t8: "payment-accounts", t9: "theme-manager", t10: "finance", t13: "staff-cash", t14: "media-manager" };
 const tabFromHash = () => Object.keys(TABNAME).find(k => TABNAME[k] === location.hash.slice(1)) || "t0";
 function setTabCount(id, base, n) { $(id).innerHTML = esc(base) + (n ? `<span class="cnt" aria-label="${n} need attention">${n}</span>` : ""); }
 function tab(id) {
   Object.entries(VIEWS).forEach(([b, v]) => { $(v).hidden = b !== id; $(b).className = b === id ? "" : "sec"; });
-  if (id === "t5") initInventory(); if (id === "t11") initStockNetwork(); if (id === "t6") initPurchases(); if (id === "t12") initSupplierTransit(); if (id === "t7") initReports(); if (id === "t10") initFinance(); if (id === "t13") initStaffCash();
+  if (id === "t5") initInventory(); if (id === "t11") initStockNetwork(); if (id === "t6") initPurchases(); if (id === "t12") initSupplierTransit(); if (id === "t7") initReports(); if (id === "t10") initFinance(); if (id === "t13") initStaffCash(); if (id === "t14") loadMediaManager();
   try { history.replaceState(null, "", "#" + TABNAME[id]); } catch (_) {}
   if ($(id).scrollIntoView) $(id).scrollIntoView({ inline: "center", block: "nearest" });
 }
@@ -848,6 +849,157 @@ function toast(t) {
   const el = $("toast"); el.textContent = t; el.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500);
 }
+
+
+/* ---------- ImageKit media manager ---------- */
+const MEDIA_ROOT = "/atemart-hub/";
+const MEDIA_FOLDERS = ["/atemart-hub/products/","/atemart-hub/general/","/atemart-hub/spins/","/atemart-hub/spin-videos/"];
+let mediaManagerAssets = [], mediaManagerLoading = false;
+function mediaUrlKey(value) {
+  try { const u = new URL(String(value || "")); return u.hostname.toLowerCase() + u.pathname.replace(/\\/+$/, ""); }
+  catch (_) { return String(value || "").split("?")[0].replace(/\\/+$/, ""); }
+}
+function mediaUsage(asset) {
+  const key = mediaUrlKey(asset.url);
+  if (!key) return [];
+  return products.filter(p => {
+    const refs = [...(Array.isArray(p.images) ? p.images : []), p.imageUrl || "", p.spinUrl || ""];
+    return refs.some(ref => ref && mediaUrlKey(ref) === key);
+  }).map(p => ({ id: p.id, name: p.name || "Unnamed product" }));
+}
+function mediaSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+async function mediaManagerRequest(path, options = {}) {
+  if (!current || !current.emailVerified) throw new Error("Sign in with your verified admin account first.");
+  const token = await current.getIdToken();
+  const response = await fetch(IMAGEKIT_AUTH_URL.replace("/auth", "/files") + path, {
+    ...options, headers: { Authorization: "Bearer " + token, ...(options.headers || {}) }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || "ImageKit request failed (" + response.status + ").");
+  return payload;
+}
+async function listMediaFolder(folder) {
+  const all = [];
+  for (let skip = 0; skip < 1000; skip += 100) {
+    const payload = await mediaManagerRequest("?path=" + encodeURIComponent(folder) + "&limit=100&skip=" + skip);
+    const files = Array.isArray(payload) ? payload : (payload.files || []);
+    all.push(...files);
+    if (files.length < 100) break;
+  }
+  return all;
+}
+function renderMediaManager() {
+  const grid = $("mediaManagerGrid");
+  if (!grid) return;
+  const q = $("mediaManagerSearch").value.trim().toLowerCase();
+  const list = mediaManagerAssets.filter(a => {
+    const hay = [a.name, a.filePath, a.fileType, a.mime].join(" ").toLowerCase();
+    return !q || hay.includes(q);
+  });
+  grid.replaceChildren();
+  if (!list.length) {
+    const empty = document.createElement("p"); empty.className = "mut";
+    empty.textContent = "No files found. Try another folder or search.";
+    grid.appendChild(empty); return;
+  }
+  list.forEach(asset => {
+    const card = document.createElement("article");
+    card.className = "card";
+    card.style.cssText = "min-width:0;margin:0;padding:9px;display:flex;flex-direction:column;gap:6px";
+    const isImage = asset.fileType === "image" || String(asset.mime || asset.mimeType || "").startsWith("image/");
+    const preview = document.createElement("div");
+    preview.style.cssText = "aspect-ratio:1;background:var(--bg);border-radius:8px;overflow:hidden;display:grid;place-items:center";
+    if (isImage && (asset.thumbnail || asset.thumbnailUrl || asset.url)) {
+      const img = document.createElement("img"); img.src = asset.thumbnail || asset.thumbnailUrl || asset.url;
+      img.alt = asset.name || "ImageKit media"; img.loading = "lazy";
+      img.style.cssText = "width:100%;height:100%;object-fit:contain"; preview.appendChild(img);
+    } else {
+      const glyph = document.createElement("span");
+      glyph.style.fontSize = "36px"; glyph.textContent = /json/i.test(asset.name || "") ? "360°" : /video/i.test(asset.fileType || asset.mime || "") ? "▶" : "FILE";
+      preview.appendChild(glyph);
+    }
+    const name = document.createElement("strong"); name.textContent = asset.name || (asset.filePath || "Media file").split("/").pop();
+    name.style.cssText = "font-size:13px;overflow-wrap:anywhere";
+    const path = document.createElement("div"); path.className = "mut"; path.style.cssText = "font-size:11px;overflow-wrap:anywhere"; path.textContent = asset.filePath || "Folder not supplied";
+    const meta = document.createElement("div"); meta.className = "mut"; meta.style.fontSize = "11px";
+    const kind = asset.fileType || asset.mime || "File";
+    meta.textContent = kind + " · " + mediaSize(asset.size) + (asset.createdAt ? " · " + new Date(asset.createdAt).toLocaleDateString() : "");
+    const usage = mediaUsage(asset);
+    const used = document.createElement("div");
+    used.className = "mut"; used.style.cssText = "font-size:11px;color:" + (usage.length ? "var(--o)" : "var(--g)");
+    used.textContent = usage.length ? "In use by " + usage.length + " product(s): " + usage.map(x => x.name).join(", ") : "No product references found";
+    const actions = document.createElement("div"); actions.className = "acts";
+    const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = usage.length ? "Review & delete" : "Delete file";
+    del.onclick = () => deleteManagedMedia(asset, usage, del);
+    actions.appendChild(del);
+    if (asset.url) {
+      const open = document.createElement("a"); open.href = asset.url; open.target = "_blank"; open.rel = "noopener"; open.className = "lnk"; open.textContent = "Open";
+      actions.appendChild(open);
+    }
+    card.append(preview, name, path, meta, used, actions); grid.appendChild(card);
+  });
+}
+async function loadMediaManager() {
+  if (mediaManagerLoading) return;
+  mediaManagerLoading = true;
+  $("mediaManagerStatus").textContent = "Loading ImageKit folders…";
+  $("mediaManagerGrid").replaceChildren();
+  try {
+    const selected = $("mediaManagerFolder").value;
+    const folders = selected === "all" ? MEDIA_FOLDERS : [selected];
+    const results = await Promise.all(folders.map(listMediaFolder));
+    const seen = new Set();
+    mediaManagerAssets = results.flat().filter(a => {
+      const key = a.fileId || a.url || a.filePath;
+      if (!key || seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+    $("mediaManagerStatus").textContent = mediaManagerAssets.length + " file(s) loaded across " + folders.length + " folder(s). Usage checks compare product photo and 360° links.";
+    renderMediaManager();
+  } catch (error) {
+    $("mediaManagerStatus").textContent = error.message || "Could not load ImageKit media.";
+  } finally { mediaManagerLoading = false; }
+}
+async function deleteManagedMedia(asset, usage, button) {
+  if (!asset.fileId) { alertDialog({ title: "Cannot delete this file", text: "ImageKit did not return a file ID for this item. No changes were made." }); return; }
+  const names = usage.map(x => "• " + x.name).join("\\n");
+  const text = usage.length
+    ? "This file is referenced by " + usage.length + " product(s):\\n" + names + "\\n\\nIf you continue, those photo/360° links will first be removed from the product records, then the ImageKit file will be deleted. This cannot be undone."
+    : "No product photo or 360° references were found. This will permanently delete the ImageKit file. This cannot be undone.";
+  const ok = await confirmDialog({ title: usage.length ? "Delete media currently in use?" : "Delete this media file?", text, ok: usage.length ? "Remove links & delete" : "Delete permanently", danger: true });
+  if (!ok) return;
+  button.disabled = true; button.textContent = "Deleting…";
+  try {
+    for (const ref of usage) {
+      const product = products.find(p => p.id === ref.id);
+      if (!product) continue;
+      const oldImages = Array.isArray(product.images) ? product.images : (product.imageUrl ? [product.imageUrl] : []);
+      const nextImages = oldImages.filter(url => mediaUrlKey(url) !== mediaUrlKey(asset.url));
+      const patch = {};
+      if (nextImages.length !== oldImages.length || mediaUrlKey(product.imageUrl) === mediaUrlKey(asset.url)) {
+        patch.images = nextImages;
+        patch.imageUrl = nextImages[0] || "";
+      }
+      if (product.spinUrl && mediaUrlKey(product.spinUrl) === mediaUrlKey(asset.url)) patch.spinUrl = "";
+      if (Object.keys(patch).length) await updateDoc(doc(db, "products", product.id), patch);
+    }
+    await mediaManagerRequest("", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: asset.fileId }) });
+    toast("Media file deleted" + (usage.length ? " and product links removed." : "."));
+    await loadProducts();
+    await loadMediaManager();
+  } catch (error) {
+    alertDialog({ title: "Media deletion was not completed", text: error.message || "The file may still exist. Refresh the library and check the product references before retrying." });
+    button.disabled = false; button.textContent = usage.length ? "Review & delete" : "Delete file";
+  }
+}
+$("mediaManagerFolder").onchange = loadMediaManager;
+$("mediaManagerSearch").oninput = renderMediaManager;
+$("mediaManagerRefresh").onclick = loadMediaManager;
 
 /* ---- price break rows ---- */
 const tierRow = (m = "", p = "") => `<div class="trw"><input type="number" inputmode="numeric" min="1" step="1" placeholder="From qty" value="${esc(m)}" data-tm aria-label="From quantity"><input type="number" inputmode="decimal" min="0" step="any" placeholder="₦ per unit" value="${esc(p)}" data-tp aria-label="Price per unit in naira"><button type="button" class="del" data-tx aria-label="Remove this price break">×</button></div>`;
