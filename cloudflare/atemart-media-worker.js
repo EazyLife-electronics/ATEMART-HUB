@@ -131,7 +131,7 @@ export default {
         const fileId = String(body?.fileId || "");
         if (!/^[A-Za-z0-9_-]{8,128}$/.test(fileId)) return json({ error: "A valid ImageKit file ID is required." }, 400, origin);
         const headers = { Authorization: "Basic " + btoa(env.IMAGEKIT_PRIVATE_KEY + ":") };
-        const detailResponse = await fetch("https://api.imagekit.io/v1/files/" + encodeURIComponent(fileId), { headers });
+        const detailResponse = await fetch("https://api.imagekit.io/v1/files/" + encodeURIComponent(fileId) + "/details", { headers });
         const detail = await detailResponse.json().catch(() => ({}));
         if (!detailResponse.ok) return json({ error: providerMessage(detail, "ImageKit could not verify this file."), providerStatus: detailResponse.status, providerResponse: detail }, detailResponse.status, origin);
         const filePath = String(detail.filePath || "");
