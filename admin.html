@@ -948,7 +948,7 @@ function renderMediaManager() {
     const actions = document.createElement("div"); actions.className = "acts";
     const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = usage.length ? "Review & delete" : "Delete file";
     del.disabled = mediaManagerDeleting;
-    del.onclick = () => bulkDeleteManagedMedia([asset]);
+    del.onclick = () => bulkDeleteManagedMedia(asset);
     actions.appendChild(del);
     if (asset.url) {
       const open = document.createElement("a"); open.href = asset.url; open.target = "_blank"; open.rel = "noopener"; open.className = "lnk"; open.textContent = "Open";
