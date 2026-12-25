@@ -134,7 +134,7 @@ button{min-height:44px}
 <div id="savedImagePreview" class="mut" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
 <label for="spinVideos">360° view (optional): choose 1 to 3 videos, one full turn each, level view first</label>
 <input id="spinVideos" type="file" accept="video/*" multiple>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="sec" id="browseSpinMedia">Choose videos from media library</button><span class="mut" id="spinVideoStatus" role="status">New videos are saved to your library automatically when the product is saved.</span></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="sec" id="browseSpinMedia">Choose processed 360° view from library</button><span class="mut" id="spinVideoStatus" role="status">Upload a new video to generate a 360° view, or select an already processed view from the library.</span></div>
 <div id="spinVideoSelection" class="mut" style="margin:4px 0 10px"></div>
 <label for="spinUrl">360° file link (clear this to remove the view)</label><input id="spinUrl" type="url">
 <label for="em2">Emoji (shown when there is no photo)</label><input id="em2" placeholder="🌾">
@@ -732,16 +732,16 @@ $("im").addEventListener("input", renderAttachedImagePreviews);
 renderAttachedImagePreviews();
 
 /* Reusable source-video library for 360° product views */
-const SPIN_VIDEO_FOLDER = "/atemart-hub/spin-videos/";
-let spinLibraryAssets = [], selectedSpinLibraryAssets = [], spinPickerModal = null, spinPickerSelection = new Set();
+const SPIN_OUTPUT_FOLDER = "/atemart-hub/spins/";
+let spinLibraryAssets = [], selectedSpinOutput = null, spinPickerModal = null;
 function renderSpinVideoSelection() {
   const host = $("spinVideoSelection"); if (!host) return;
   const local = [...($("spinVideos").files || [])];
-  const names = selectedSpinLibraryAssets.length ? selectedSpinLibraryAssets.map(x => x.name || "Library video") : local.map(x => x.name);
+  const names = selectedSpinOutput ? [selectedSpinOutput.name || "Processed 360° view"] : local.map(x => x.name);
   host.textContent = names.length ? "Selected video(s): " + names.join(" · ") : "No 360° source videos selected.";
 }
 $("spinVideos").onchange = () => {
-  const files = [...($("spinVideos").files || [])]; selectedSpinLibraryAssets = [];
+  const files = [...($("spinVideos").files || [])]; selectedSpinOutput = null;
   if (files.length > 3 || files.some(f => !f.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(f.name))) {
     $("spinVideos").value = "";
     $("spinVideoStatus").textContent = files.length > 3 ? "Choose at most 3 videos." : "Please choose video files only.";
@@ -749,51 +749,50 @@ $("spinVideos").onchange = () => {
   renderSpinVideoSelection();
 };
 function closeSpinPicker() { if (spinPickerModal) spinPickerModal.style.display = "none"; }
-function isVideoAsset(x) {
+function isSpinOutput(x) {
   const name = (x.name || x.filePath || "").toLowerCase(), mime = (x.mime || x.mimeType || "").toLowerCase();
-  return mime.startsWith("video/") || /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(name);
+  return name.endsWith(".json") || mime.includes("json");
 }
 function renderSpinPickerGrid() {
   const grid = $("spinPickerGrid"), q = $("spinPickerSearch").value.trim().toLowerCase();
-  const list = spinLibraryAssets.filter(x => isVideoAsset(x) && (x.name || x.filePath || "").toLowerCase().includes(q));
+  const list = spinLibraryAssets.filter(x => isSpinOutput(x) && (x.name || x.filePath || "").toLowerCase().includes(q));
   grid.replaceChildren();
   if (!list.length) { const empty = document.createElement("p"); empty.className = "mut"; empty.textContent = "No saved source videos found. Choose a video file here; it will be added to this library when you save the product."; grid.appendChild(empty); }
   list.forEach(asset => {
     if (!asset.url) return;
     const card = document.createElement("button"); card.type = "button"; card.style.cssText = "padding:7px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;text-align:left;min-width:0";
-    const video = document.createElement("video"); video.src = asset.url; video.muted = true; video.preload = "metadata"; video.playsInline = true; video.style.cssText = "width:100%;height:92px;object-fit:contain;background:#111;border-radius:6px";
+    const preview = document.createElement("div"); preview.textContent = "360°"; preview.style.cssText = "height:92px;display:grid;place-items:center;background:var(--soft);border-radius:6px;font-size:25px;font-weight:700";
     const name = document.createElement("div"); name.textContent = asset.name || (asset.filePath || "Video").split("/").pop(); name.style.cssText = "font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px";
-    const state = document.createElement("div"), selected = spinPickerSelection.has(asset.url); state.textContent = selected ? "✓ Selected · " + ([...spinPickerSelection].indexOf(asset.url) + 1) : "Tap to select"; state.style.cssText = "font-size:10px;color:var(--g);margin-top:3px";
-    card.append(video, name, state); card.style.outline = selected ? "2px solid var(--g)" : "none";
-    card.onclick = () => { if (spinPickerSelection.has(asset.url)) spinPickerSelection.delete(asset.url); else if (spinPickerSelection.size < 3) spinPickerSelection.add(asset.url); else $("spinPickerStatus").textContent = "You can select up to 3 videos."; renderSpinPickerGrid(); $("spinPickerCount").textContent = spinPickerSelection.size + " of 3 selected"; };
+    const state = document.createElement("div"), selected = selectedSpinOutput?.url === asset.url; state.textContent = selected ? "✓ Selected" : "Tap to use this view"; state.style.cssText = "font-size:10px;color:var(--g);margin-top:3px";
+    card.append(preview, name, state); card.style.outline = selected ? "2px solid var(--g)" : "none";
+    card.onclick = () => { selectedSpinOutput = asset; renderSpinPickerGrid(); $("spinPickerCount").textContent = "1 processed view selected"; };
     grid.appendChild(card);
   });
-  $("spinPickerCount").textContent = spinPickerSelection.size + " of 3 selected";
+  $("spinPickerCount").textContent = selectedSpinOutput ? "1 processed view selected" : "No view selected";
 }
 async function loadSpinPicker() {
-  $("spinPickerStatus").textContent = "Loading saved source videos…"; $("spinPickerGrid").replaceChildren();
+  $("spinPickerStatus").textContent = "Loading processed 360° views…"; $("spinPickerGrid").replaceChildren();
   try {
     if (!current || !current.emailVerified) throw new Error("Sign in with your verified admin account first.");
-    const token = await current.getIdToken(), folder = $("spinPickerFolder").value, url = IMAGEKIT_AUTH_URL.replace("/auth", "/files") + "?path=" + encodeURIComponent(folder) + "&limit=100&skip=0";
+    const token = await current.getIdToken(), url = IMAGEKIT_AUTH_URL.replace("/auth", "/files") + "?path=" + encodeURIComponent(SPIN_OUTPUT_FOLDER) + "&limit=100&skip=0";
     const response = await fetch(url, { headers: { Authorization: "Bearer " + token } }), payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Could not load the video library (" + response.status + ").");
-    spinLibraryAssets = (Array.isArray(payload) ? payload : (payload.files || [])).filter(isVideoAsset);
-    $("spinPickerStatus").textContent = spinLibraryAssets.length + " saved source video(s) available."; renderSpinPickerGrid();
+    spinLibraryAssets = (Array.isArray(payload) ? payload : (payload.files || [])).filter(isSpinOutput);
+    $("spinPickerStatus").textContent = spinLibraryAssets.length + " processed 360° view(s) available."; renderSpinPickerGrid();
   } catch (error) { $("spinPickerStatus").textContent = error.message || "Could not load videos."; }
 }
 function openSpinPicker() {
   if (!spinPickerModal) {
     spinPickerModal = document.createElement("div"); spinPickerModal.id = "spinMediaPickerModal";
     spinPickerModal.style.cssText = "position:fixed;inset:0;z-index:10000;background:#0009;display:none;align-items:center;justify-content:center;padding:12px";
-    spinPickerModal.innerHTML = '<section style="background:var(--card);color:var(--ink);width:min(760px,100%);max-height:90vh;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><strong>ÀtẹMart 360° video library</strong><div class="mut" style="font-size:12px">Reuse source videos already uploaded for product spins. Choose 1 to 3 in the order you want them.</div></div><button type="button" id="spinPickerClose" class="sec">Close</button></div><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="spinPickerFolder" style="flex:1;min-width:160px;margin:0"><option value="/atemart-hub/spin-videos/">360° source videos</option><option value="/atemart-hub/products/">Products</option><option value="/atemart-hub/general/">General</option></select><input id="spinPickerSearch" type="search" placeholder="Search video names…" style="flex:2;min-width:160px;margin:0"></div><div id="spinPickerStatus" class="mut" role="status">Loading videos…</div><div id="spinPickerGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;overflow:auto;min-height:140px;flex:1"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span id="spinPickerCount" class="mut">0 selected</span><button type="button" id="spinPickerApply">Use selected videos</button></div></section>';
+    spinPickerModal.innerHTML = '<section style="background:var(--card);color:var(--ink);width:min(760px,100%);max-height:90vh;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><strong>ÀtẹMart 360° video library</strong><div class="mut" style="font-size:12px">Choose an already processed 360° spin file. Its URL will be attached directly to this product; no reprocessing or re-uploading.</div></div><button type="button" id="spinPickerClose" class="sec">Close</button></div><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="spinPickerSearch" type="search" placeholder="Search processed 360° views…" style="flex:2;min-width:160px;margin:0"></div><div id="spinPickerStatus" class="mut" role="status">Loading videos…</div><div id="spinPickerGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;overflow:auto;min-height:140px;flex:1"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span id="spinPickerCount" class="mut">0 selected</span><button type="button" id="spinPickerApply">Use selected videos</button></div></section>';
     document.body.appendChild(spinPickerModal);
     $("spinPickerClose").onclick = closeSpinPicker;
     spinPickerModal.addEventListener("click", e => { if (e.target === spinPickerModal) closeSpinPicker(); });
     $("spinPickerSearch").oninput = renderSpinPickerGrid;
-    $("spinPickerFolder").onchange = () => { spinPickerSelection = new Set(); loadSpinPicker(); };
-    $("spinPickerApply").onclick = () => { selectedSpinLibraryAssets = [...spinPickerSelection].map(url => spinLibraryAssets.find(x => x.url === url)).filter(Boolean); $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = selectedSpinLibraryAssets.length + " library video(s) selected. They will be processed without uploading them again."; closeSpinPicker(); };
+    $("spinPickerApply").onclick = () => { if (!selectedSpinOutput) { $("spinPickerStatus").textContent = "Select one processed 360° view first."; return; } $("spinUrl").value = selectedSpinOutput.url; $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = "Existing processed 360° view attached. It will be reused directly without processing or uploading."; closeSpinPicker(); };
   }
-  spinPickerSelection = new Set(selectedSpinLibraryAssets.map(x => x.url)); $("spinPickerFolder").value = selectedSpinLibraryAssets.length && (selectedSpinLibraryAssets[0].filePath || "").includes("/products/") ? "/atemart-hub/products/" : selectedSpinLibraryAssets.length && (selectedSpinLibraryAssets[0].filePath || "").includes("/general/") ? "/atemart-hub/general/" : SPIN_VIDEO_FOLDER; $("spinPickerSearch").value = ""; spinPickerModal.style.display = "flex"; loadSpinPicker();
+  selectedSpinOutput = null; $("spinPickerSearch").value = ""; spinPickerModal.style.display = "flex"; loadSpinPicker();
 }
 $("browseSpinMedia").onclick = openSpinPicker;
 
