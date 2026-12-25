@@ -965,7 +965,8 @@ async function loadMediaManager() {
     $("mediaManagerStatus").textContent = error.message || "Could not load ImageKit media.";
   } finally { mediaManagerLoading = false; }
 }
-async function deleteManagedMedia(asset, usage, button) {\n  let referencesChanged = false;
+async function deleteManagedMedia(asset, usage, button) {
+  let referencesChanged = false;
   if (!asset.fileId) { alertDialog({ title: "Cannot delete this file", text: "ImageKit did not return a file ID for this item. No changes were made." }); return; }
   const names = usage.map(x => "• " + x.name).join("\n");
   const text = usage.length
@@ -993,6 +994,7 @@ async function deleteManagedMedia(asset, usage, button) {\n  let referencesChang
     await loadProducts();
     await loadMediaManager();
   } catch (error) {
+    if (referencesChanged) { try { await loadProducts(); await loadMediaManager(); } catch (_) {} }
     alertDialog({ title: "Media deletion was not completed", text: error.message || "The file may still exist. Refresh the library and check the product references before retrying." });
     button.disabled = false; button.textContent = usage.length ? "Review & delete" : "Delete file";
   }
