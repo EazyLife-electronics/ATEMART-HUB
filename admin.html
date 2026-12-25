@@ -742,7 +742,7 @@ function renderSpinVideoSelection() {
 }
 $("spinVideos").onchange = () => {
   const files = [...($("spinVideos").files || [])]; selectedSpinLibraryAssets = [];
-  if (files.length > 3 || files.some(f => !f.type.startsWith("video/"))) {
+  if (files.length > 3 || files.some(f => !f.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(f.name))) {
     $("spinVideos").value = "";
     $("spinVideoStatus").textContent = files.length > 3 ? "Choose at most 3 videos." : "Please choose video files only.";
   } else $("spinVideoStatus").textContent = files.length ? "New source video(s) will be saved to your library when you save this product." : "New videos are saved to your library automatically when the product is saved.";
@@ -847,7 +847,7 @@ function reset() {
   editId = null; $("f").reset(); renderTiers([]);
   selectedPhotoFiles = []; showPhotoPreviews(); renderAttachedImagePreviews();
   selectedSpinLibraryAssets = []; $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = "New videos are saved to your library automatically when the product is saved.";
-  $("uploadStatus") = ""; $("skIdeas").innerHTML = ""; $("st").checked = true;
+  $("uploadStatus").textContent = ""; $("skIdeas").innerHTML = ""; $("st").checked = true;
   $("ft").textContent = "Add a product"; $("ferr").textContent = ""; packPreview();
 }
 $("addNew").onclick = () => { reset(); openForm(); $("nm").focus(); };
