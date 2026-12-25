@@ -100,7 +100,7 @@ button{min-height:44px}
 <div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t11">Stock network</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t12">Supplier transit</button><button class="sec" id="t7">Reports</button><button class="sec" id="t10">Accounts &amp; Finance</button><button class="sec" id="t13">Staff cash</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button><button class="sec" id="t14">Media manager</button></div>
 
 <div id="th" hidden><h2>Theme &amp; Experience Manager</h2><div id="themeManager" class="mut">Loading theme controls…</div></div>
-<div id="mm" hidden><h2>Media manager</h2><p class="mut">Browse ÀtẹMart ImageKit files, check product references and safely remove unused or retired media. Usage checks cover product photos and 360° links.</p><div class="card"><div class="two"><div><label for="mediaManagerFolder">Folder</label><select id="mediaManagerFolder"><option value="all">All ÀtẹMart folders</option><option value="/atemart-hub/products/">Products</option><option value="/atemart-hub/general/">General</option><option value="/atemart-hub/spins/">Processed 360° views</option><option value="/atemart-hub/spin-videos/">Source 360° videos</option></select></div><div><label for="mediaManagerSearch">Search files</label><input id="mediaManagerSearch" type="search" placeholder="Filename or folder"></div></div><div class="item"><span id="mediaManagerStatus" class="mut" role="status">Open this tab to load your ImageKit library.</span><button type="button" class="sec" id="mediaManagerRefresh">Refresh library</button></div></div><div id="mediaManagerGrid" class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px"></div></div>
+<div id="mm" hidden><h2>Media manager</h2><p class="mut">Browse ÀtẹMart ImageKit files, check product references and safely remove unused or retired media. Usage checks cover product photos and 360° links.</p><div class="card"><div class="two"><div><label for="mediaManagerFolder">Folder</label><select id="mediaManagerFolder"><option value="all">All ÀtẹMart folders</option><option value="/atemart-hub/products/">Products</option><option value="/atemart-hub/general/">General</option><option value="/atemart-hub/spins/">Processed 360° views</option><option value="/atemart-hub/spin-videos/">Source 360° videos</option></select></div><div><label for="mediaManagerSearch">Search files</label><input id="mediaManagerSearch" type="search" placeholder="Filename or folder"></div></div><div class="item"><span id="mediaManagerStatus" class="mut" role="status">Open this tab to load your ImageKit library.</span><button type="button" class="sec" id="mediaManagerRefresh">Refresh library</button></div></div><div class="item" style="gap:10px;flex-wrap:wrap;margin:12px 0"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="mediaManagerSelectVisible"> Select visible</label><span id="mediaManagerSelectionCount" class="mut">0 selected</span><button type="button" class="del" id="mediaManagerBulkDelete" disabled>Delete selected</button></div><div id="mediaManagerGrid" class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px"></div></div>
 <div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals count confirmed, out-for-delivery and delivered orders.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of confirmed sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
 
 <div id="pv">
@@ -663,6 +663,12 @@ function renderMediaPickerGrid() {
   const q = $("mediaPickerSearch").value.trim().toLowerCase();
   const list = mediaPickerAssets.filter(x => (x.name || x.filePath || "").toLowerCase().includes(q));
   grid.replaceChildren();
+  const selectedVisible = list.filter(a => mediaManagerSelected.has(a.fileId)).length;
+  const selectVisible = $("mediaManagerSelectVisible");
+  if (selectVisible) { selectVisible.checked = list.length > 0 && selectedVisible === list.length; selectVisible.indeterminate = selectedVisible > 0 && selectedVisible < list.length; selectVisible.disabled = mediaManagerDeleting || !list.length; }
+  $("mediaManagerSelectionCount").textContent = mediaManagerSelected.size + " selected";
+  $("mediaManagerBulkDelete").disabled = mediaManagerDeleting || mediaManagerSelected.size === 0;
+  $("mediaManagerBulkDelete").textContent = mediaManagerDeleting ? "Deleting…" : "Delete selected (" + mediaManagerSelected.size + ")";
   if (!list.length) {
     const empty = document.createElement("p"); empty.className = "mut";
     empty.textContent = "No images found in this folder."; grid.appendChild(empty); return;
@@ -855,7 +861,8 @@ function toast(t) {
 /* ---------- ImageKit media manager ---------- */
 const MEDIA_ROOT = "/atemart-hub/";
 const MEDIA_FOLDERS = ["/atemart-hub/products/","/atemart-hub/general/","/atemart-hub/spins/","/atemart-hub/spin-videos/"];
-let mediaManagerAssets = [], mediaManagerLoading = false;
+let mediaManagerAssets = [], mediaManagerLoading = false, mediaManagerDeleting = false;
+const mediaManagerSelected = new Set();
 function mediaUrlKey(value) {
   try { const u = new URL(String(value || "")); return u.hostname.toLowerCase() + u.pathname.replace(/\/+$/, ""); }
   catch (_) { return String(value || "").split("?")[0].replace(/\/+$/, ""); }
@@ -934,15 +941,20 @@ function renderMediaManager() {
     const used = document.createElement("div");
     used.className = "mut"; used.style.cssText = "font-size:11px;color:" + (usage.length ? "var(--o)" : "var(--g)");
     used.textContent = usage.length ? "In use by " + usage.length + " product(s): " + usage.map(x => x.name).join(", ") : "No product references found";
+    const selectLabel = document.createElement("label"); selectLabel.style.cssText = "display:flex;align-items:center;gap:7px;font-size:12px";
+    const select = document.createElement("input"); select.type = "checkbox"; select.checked = mediaManagerSelected.has(asset.fileId); select.disabled = mediaManagerDeleting || !asset.fileId; select.setAttribute("aria-label", "Select " + (asset.name || "media file"));
+    select.onchange = () => { if (select.checked) mediaManagerSelected.add(asset.fileId); else mediaManagerSelected.delete(asset.fileId); renderMediaManager(); };
+    selectLabel.append(select, document.createTextNode("Select"));
     const actions = document.createElement("div"); actions.className = "acts";
     const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = usage.length ? "Review & delete" : "Delete file";
-    del.onclick = () => deleteManagedMedia(asset, usage, del);
+    del.disabled = mediaManagerDeleting;
+    del.onclick = () => bulkDeleteManagedMedia([asset]);
     actions.appendChild(del);
     if (asset.url) {
       const open = document.createElement("a"); open.href = asset.url; open.target = "_blank"; open.rel = "noopener"; open.className = "lnk"; open.textContent = "Open";
       actions.appendChild(open);
     }
-    card.append(preview, name, path, meta, used, actions); grid.appendChild(card);
+    card.append(preview, name, path, meta, used, selectLabel, actions); grid.appendChild(card);
   });
 }
 async function loadMediaManager() {
@@ -967,43 +979,81 @@ async function loadMediaManager() {
     $("mediaManagerStatus").textContent = error.message || "Could not load ImageKit media.";
   } finally { mediaManagerLoading = false; }
 }
-async function deleteManagedMedia(asset, usage, button) {
-  let referencesChanged = false;
-  if (!asset.fileId) { alertDialog({ title: "Cannot delete this file", text: "ImageKit did not return a file ID for this item. No changes were made." }); return; }
-  const names = usage.map(x => "• " + x.name).join("\n");
-  const text = usage.length
-    ? "This file is referenced by " + usage.length + " product(s):\n" + names + "\n\nIf you continue, those photo/360° links will first be removed from the product records, then the ImageKit file will be deleted. This cannot be undone."
-    : "No product photo or 360° references were found. This will permanently delete the ImageKit file. This cannot be undone.";
-  const ok = await confirmDialog({ title: usage.length ? "Delete media currently in use?" : "Delete this media file?", text, ok: usage.length ? "Remove links & delete" : "Delete permanently", danger: true });
-  if (!ok) return;
-  button.disabled = true; button.textContent = "Deleting…";
-  try {
-    for (const ref of usage) {
-      const product = products.find(p => p.id === ref.id);
-      if (!product) continue;
-      const oldImages = Array.isArray(product.images) ? product.images : (product.imageUrl ? [product.imageUrl] : []);
-      const nextImages = oldImages.filter(url => mediaUrlKey(url) !== mediaUrlKey(asset.url));
-      const patch = {};
-      if (nextImages.length !== oldImages.length || mediaUrlKey(product.imageUrl) === mediaUrlKey(asset.url)) {
-        patch.images = nextImages;
-        patch.imageUrl = nextImages[0] || "";
-      }
-      if (product.spinUrl && mediaUrlKey(product.spinUrl) === mediaUrlKey(asset.url)) patch.spinUrl = "";
-      if (Object.keys(patch).length) { await updateDoc(doc(db, "products", product.id), patch); referencesChanged = true; }
+async function deleteMediaAsset(asset) {
+  if (!asset.fileId) throw new Error("Missing ImageKit file ID for " + (asset.name || "a selected file"));
+  const usage = mediaUsage(asset);
+  for (const ref of usage) {
+    const product = products.find(p => p.id === ref.id);
+    if (!product) continue;
+    const oldImages = Array.isArray(product.images) ? product.images : (product.imageUrl ? [product.imageUrl] : []);
+    const nextImages = oldImages.filter(url => mediaUrlKey(url) !== mediaUrlKey(asset.url));
+    const patch = {};
+    if (nextImages.length !== oldImages.length || mediaUrlKey(product.imageUrl) === mediaUrlKey(asset.url)) {
+      patch.images = nextImages;
+      patch.imageUrl = nextImages[0] || "";
     }
-    await mediaManagerRequest("", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: asset.fileId }) });
-    toast("Media file deleted" + (usage.length ? " and product links removed." : "."));
-    await loadProducts();
-    await loadMediaManager();
-  } catch (error) {
-    if (referencesChanged) { try { await loadProducts(); await loadMediaManager(); } catch (_) {} }
-    alertDialog({ title: "Media deletion was not completed", text: error.message || "The file may still exist. Refresh the library and check the product references before retrying." });
-    button.disabled = false; button.textContent = usage.length ? "Review & delete" : "Delete file";
+    if (product.spinUrl && mediaUrlKey(product.spinUrl) === mediaUrlKey(asset.url)) patch.spinUrl = "";
+    if (Object.keys(patch).length) {
+      await updateDoc(doc(db, "products", product.id), patch);
+      Object.assign(product, patch);
+    }
+  }
+  await mediaManagerRequest("", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: asset.fileId }) });
+}
+async function bulkDeleteManagedMedia(singleAsset = null) {
+  if (mediaManagerDeleting) return;
+  const selected = singleAsset ? [singleAsset] : mediaManagerAssets.filter(a => mediaManagerSelected.has(a.fileId));
+  if (!selected.length) return;
+  const planned = selected.map(asset => ({ asset, usage: mediaUsage(asset) }));
+  const used = planned.filter(x => x.usage.length);
+  const usedLines = used.slice(0, 12).map(x => "• " + (x.asset.name || x.asset.filePath) + " — " + x.usage.map(p => p.name).join(", "));
+  if (used.length > 12) usedLines.push("…and " + (used.length - 12) + " more file(s) currently in use.");
+  const summary = used.length
+    ? "\n\nCurrently used files (" + used.length + "):\n" + usedLines.join("\n") + "\n\nTheir matching product photo/360° links will be removed before deleting those files."
+    : "\n\nNo matching product photo or 360° references were found.";
+  const ok = await confirmDialog({
+    title: "Delete " + selected.length + " media file(s)?",
+    text: "This permanently deletes the selected files from ImageKit. This cannot be undone." + summary + "\n\nFiles will be processed one at a time. If one fails, the remaining files will still be attempted.",
+    ok: used.length ? "Remove links & delete selected" : "Delete selected permanently",
+    danger: true
+  });
+  if (!ok) return;
+  mediaManagerDeleting = true;
+  $("mediaManagerStatus").textContent = "Deleting " + selected.length + " file(s) one at a time…";
+  renderMediaManager();
+  const deleted = [], failed = [];
+  for (const asset of selected) {
+    try {
+      await deleteMediaAsset(asset);
+      deleted.push(asset);
+      mediaManagerSelected.delete(asset.fileId);
+    } catch (error) {
+      failed.push({ asset, message: error?.message || "Delete failed" });
+    }
+    $("mediaManagerStatus").textContent = "Processed " + (deleted.length + failed.length) + " of " + selected.length + " · " + deleted.length + " deleted · " + failed.length + " failed";
+  }
+  try { await loadProducts(); } catch (_) {}
+  mediaManagerDeleting = false;
+  try { await loadMediaManager(); } catch (_) { renderMediaManager(); }
+  if (failed.length) {
+    const details = failed.slice(0, 8).map(x => "• " + (x.asset.name || x.asset.filePath) + ": " + x.message).join("\n");
+    alertDialog({ title: "Bulk delete finished with some failures", text: deleted.length + " file(s) deleted. " + failed.length + " file(s) could not be deleted and remain selected.\n\n" + details + (failed.length > 8 ? "\n…plus " + (failed.length - 8) + " more." : "") });
+  } else {
+    toast(deleted.length + " media file(s) deleted successfully.");
   }
 }
-$("mediaManagerFolder").onchange = loadMediaManager;
+
+$("mediaManagerFolder").onchange = () => { mediaManagerSelected.clear(); loadMediaManager(); };
+$("mediaManagerSelectVisible").onchange = () => {
+  const q = $("mediaManagerSearch").value.trim().toLowerCase();
+  const visible = mediaManagerAssets.filter(a => !q || [a.name, a.filePath, a.fileType, a.mime].join(" ").toLowerCase().includes(q));
+  if ($("mediaManagerSelectVisible").checked) visible.forEach(a => { if (a.fileId) mediaManagerSelected.add(a.fileId); });
+  else visible.forEach(a => mediaManagerSelected.delete(a.fileId));
+  renderMediaManager();
+};
+$("mediaManagerBulkDelete").onclick = () => bulkDeleteManagedMedia();
 $("mediaManagerSearch").oninput = renderMediaManager;
-$("mediaManagerRefresh").onclick = loadMediaManager;
+$("mediaManagerRefresh").onclick = () => { mediaManagerSelected.clear(); loadMediaManager(); };
 
 /* ---- price break rows ---- */
 const tierRow = (m = "", p = "") => `<div class="trw"><input type="number" inputmode="numeric" min="1" step="1" placeholder="From qty" value="${esc(m)}" data-tm aria-label="From quantity"><input type="number" inputmode="decimal" min="0" step="any" placeholder="₦ per unit" value="${esc(p)}" data-tp aria-label="Price per unit in naira"><button type="button" class="del" data-tx aria-label="Remove this price break">×</button></div>`;
