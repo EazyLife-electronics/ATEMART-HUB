@@ -5,19 +5,20 @@ const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,
 const money=n=>"₦"+Number(n||0).toLocaleString("en-NG",{maximumFractionDigits:2});
 const METHODS={cash:"Cash",bank_transfer:"Bank transfer",pos:"POS",other:"Other"};
 const CASH={cash_on_hand:"Cash on hand",bank:"Bank",pos_clearing:"POS / card clearing",other_cash:"Other cash"};
-let claims=[],balances=[],remittances=[],stops=[],started=false;
-function stop(){stops.forEach(fn=>fn());stops=[];started=false;claims=[];balances=[];remittances=[];}
+let claims=[],balances=[],salespeople=[],remittances=[],stops=[],started=false;
+function stop(){stops.forEach(fn=>fn());stops=[];started=false;claims=[];balances=[];salespeople=[];remittances=[];}
 function render(){
  if(!$("staffCashPanel")||!$("staffCashSummary")||!$("staffCashPending")||!$("staffCashBalances")||!$("staffCashHistory")||!$("staffRemitHistory")||!$("staffRemitPerson"))return;
  const pending=claims.filter(x=>x.status==="pending");
  const verified=claims.filter(x=>x.status==="verified");
  const held=balances.reduce((s,x)=>s+Math.max(0,Number(x.balance)||0),0);
+ const cashRows=salespeople.filter(s=>s.role==="salesman"&&s.status==="approved").map(s=>{const b=balances.find(x=>x.staffUid===s.id);return {...(b||{}),staffUid:s.id,staffName:b?.staffName||s.name||s.email||s.id,balance:Math.max(0,Number(b?.balance)||0)}}).sort((a,b)=>a.staffName.localeCompare(b.staffName));
  $("staffCashSummary").innerHTML='<div class="two"><div class="card"><div class="mut">Awaiting verification</div><h2>'+money(pending.reduce((s,x)=>s+Number(x.amount||0),0))+'</h2><div class="mut">'+pending.length+' submission(s)</div></div><div class="card"><div class="mut">Verified staff cash in custody</div><h2>'+money(held)+'</h2><div class="mut">Not yet remitted to business accounts</div></div></div>';
  $("staffCashPending").innerHTML=pending.length?pending.map(x=>'<div class="card"><div class="item"><strong>'+esc(x.staffName||"Salesperson")+' · '+money(x.amount)+'</strong><span class="bdg warn">Awaiting verification</span></div><div class="mut">'+esc(x.orderCode||x.orderId)+' · '+esc(x.customerName||"Customer")+' · '+esc(METHODS[x.method]||x.method)+' · '+esc(x.reference||"No reference")+'</div><div class="acts" style="margin-top:8px"><button type="button" data-verify="'+esc(x.id)+'">Verify collection</button><button type="button" class="sec" data-reject="'+esc(x.id)+'">Reject claim</button></div></div>').join(""):'<p class="mut">No collection claims awaiting review.</p>';
- $("staffCashBalances").innerHTML=balances.length?balances.map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:9px 0"><div><strong>'+esc(x.staffName||x.staffUid)+'</strong><div class="mut">Verified collections less remittances</div></div><strong>'+money(x.balance)+'</strong></div>').join(""):'<p class="mut">No verified staff collections yet.</p>';
+ $("staffCashBalances").innerHTML=cashRows.length?cashRows.map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:9px 0"><div><strong>'+esc(x.staffName)+'</strong><div class="mut">Approved salesman · verified collections less remittances</div></div><strong>'+money(x.balance)+'</strong></div>').join(""):'<p class="mut">No approved salespeople found.</p>';
  const select=$("staffRemitPerson"),keep=select.value;
- select.innerHTML='<option value="">Choose salesperson</option>'+balances.filter(x=>Number(x.balance)>0).map(x=>'<option value="'+esc(x.staffUid)+'">'+esc(x.staffName||x.staffUid)+' · '+money(x.balance)+'</option>').join("");
- if(balances.some(x=>x.staffUid===keep&&Number(x.balance)>0))select.value=keep;
+ select.innerHTML='<option value="">Choose salesperson</option>'+cashRows.map(x=>'<option value="'+esc(x.staffUid)+'" '+(x.balance<=0?"disabled":"")+'>'+esc(x.staffName)+' · '+money(x.balance)+(x.balance<=0?" (no cash available)":"")+'</option>').join("");
+ if(cashRows.some(x=>x.staffUid===keep&&x.balance>0))select.value=keep;
  const history=claims.filter(x=>x.status!=="pending").slice(0,30);
  $("staffCashHistory").innerHTML=history.length?history.map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:7px 0"><div>'+esc(x.staffName||"Staff")+' · '+money(x.amount)+'<div class="mut">'+esc(x.orderCode||x.orderId)+' · '+esc(x.status)+(x.adminNote?" · "+esc(x.adminNote):"")+'</div></div><span class="mut">'+(x.verifiedAt?"Verified":"Reviewed")+'</span></div>').join(""):'<p class="mut">No reviewed claims yet.</p>';
  $("staffRemitHistory").innerHTML=remittances.length?remittances.slice(0,50).map(x=>'<div class="item" style="border-top:1px solid var(--line);padding:7px 0"><div><strong>'+esc(x.staffName||"Salesperson")+' · '+money(x.amount)+'</strong><div class="mut">Received into '+esc(CASH[x.cashAccount]||x.cashAccount||"account")+' · '+esc(x.reference||"No reference")+(x.receivedAt?.toDate?" · "+x.receivedAt.toDate().toLocaleString():"")+'</div></div><span class="bdg ok">Recorded</span></div>').join(""):'<p class="mut">No remittances recorded yet.</p>';
@@ -91,6 +92,7 @@ export function initStaffCash(){
  const remitForm=$("staffRemitForm");if(remitForm)remitForm.onsubmit=remit;else console.error("ÀtẹMart staff remittance form is missing from admin.html.");
  stops.push(onSnapshot(query(collection(db,"staffCollections"),orderBy("createdAt","desc")),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffCashPending").textContent="Could not load claims: "+e.message;}));
  stops.push(onSnapshot(collection(db,"staffCashBalances"),s=>{balances=s.docs.map(d=>({id:d.id,...d.data(),staffUid:d.id}));render();},e=>{$("staffCashBalances").textContent="Could not load staff balances: "+e.message;}));
+ stops.push(onSnapshot(collection(db,"staff"),s=>{salespeople=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffCashBalances").textContent="Could not load approved staff directory: "+e.message;}));
  stops.push(onSnapshot(query(collection(db,"staffRemittances"),orderBy("receivedAt","desc")),s=>{remittances=s.docs.map(d=>({id:d.id,...d.data()}));render();},e=>{$("staffRemitHistory").textContent="Could not load remittance history: "+e.message;}));
 }
 export function stopStaffCash(){stop();}
