@@ -738,7 +738,7 @@ function renderSpinVideoSelection() {
   const host = $("spinVideoSelection"); if (!host) return;
   const local = [...($("spinVideos").files || [])];
   const names = selectedSpinOutput ? [selectedSpinOutput.name || "Processed 360° view"] : local.map(x => x.name);
-  host.textContent = names.length ? "Selected video(s): " + names.join(" · ") : "No 360° source videos selected.";
+  host.textContent = names.length ? "Selected: " + names.join(" · ") : "No 360° view selected.";
 }
 $("spinVideos").onchange = () => {
   const files = [...($("spinVideos").files || [])]; selectedSpinOutput = null;
@@ -785,7 +785,7 @@ function openSpinPicker() {
   if (!spinPickerModal) {
     spinPickerModal = document.createElement("div"); spinPickerModal.id = "spinMediaPickerModal";
     spinPickerModal.style.cssText = "position:fixed;inset:0;z-index:10000;background:#0009;display:none;align-items:center;justify-content:center;padding:12px";
-    spinPickerModal.innerHTML = '<section style="background:var(--card);color:var(--ink);width:min(760px,100%);max-height:90vh;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><strong>ÀtẹMart 360° video library</strong><div class="mut" style="font-size:12px">Choose an already processed 360° spin file. Its URL will be attached directly to this product; no reprocessing or re-uploading.</div></div><button type="button" id="spinPickerClose" class="sec">Close</button></div><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="spinPickerSearch" type="search" placeholder="Search processed 360° views…" style="flex:2;min-width:160px;margin:0"></div><div id="spinPickerStatus" class="mut" role="status">Loading videos…</div><div id="spinPickerGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;overflow:auto;min-height:140px;flex:1"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span id="spinPickerCount" class="mut">0 selected</span><button type="button" id="spinPickerApply">Use selected videos</button></div></section>';
+    spinPickerModal.innerHTML = '<section style="background:var(--card);color:var(--ink);width:min(760px,100%);max-height:90vh;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><strong>ÀtẹMart 360° video library</strong><div class="mut" style="font-size:12px">Choose an already processed 360° spin file. Its URL will be attached directly to this product; no reprocessing or re-uploading.</div></div><button type="button" id="spinPickerClose" class="sec">Close</button></div><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="spinPickerSearch" type="search" placeholder="Search processed 360° views…" style="flex:2;min-width:160px;margin:0"></div><div id="spinPickerStatus" class="mut" role="status">Loading videos…</div><div id="spinPickerGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;overflow:auto;min-height:140px;flex:1"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span id="spinPickerCount" class="mut">No view selected</span><button type="button" id="spinPickerApply">Use this 360° view</button></div></section>';
     document.body.appendChild(spinPickerModal);
     $("spinPickerClose").onclick = closeSpinPicker;
     spinPickerModal.addEventListener("click", e => { if (e.target === spinPickerModal) closeSpinPicker(); });
@@ -846,7 +846,7 @@ function closeForm() { $("ft").hidden = true; $("f").hidden = true; $("addNew").
 function reset() {
   editId = null; $("f").reset(); renderTiers([]);
   selectedPhotoFiles = []; showPhotoPreviews(); renderAttachedImagePreviews();
-  selectedSpinLibraryAssets = []; $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = "New videos are saved to your library automatically when the product is saved.";
+  selectedSpinOutput = null; $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = "New videos are saved to your library automatically when the product is saved.";
   $("uploadStatus").textContent = ""; $("skIdeas").innerHTML = ""; $("st").checked = true;
   $("ft").textContent = "Add a product"; $("ferr").textContent = ""; packPreview();
 }
@@ -867,30 +867,29 @@ async function imageKitUpload(file, folder, fallbackName) {
   return out;
 }
 async function uploadSpin() {
-  const localFiles = [...$("spinVideos").files], chosenAssets = selectedSpinLibraryAssets;
-  if (!localFiles.length && !chosenAssets.length) return;
-  if (localFiles.length > 3 || chosenAssets.length > 3) throw new Error("Choose at most 3 videos.");
-  const say = t => { $("ferr").textContent = t; }; let files = localFiles;
-  if (chosenAssets.length) {
-    files = [];
-    for (let i = 0; i < chosenAssets.length; i++) {
-      say("Loading library video " + (i + 1) + " of " + chosenAssets.length + "…");
-      const asset = chosenAssets[i], response = await fetch(asset.url);
-      if (!response.ok) throw new Error("Could not download a selected library video. Try uploading that video again.");
-      const blob = await response.blob();
-      if (!blob.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(asset.name || "")) throw new Error("A selected library item is not a supported video.");
-      files.push(new File([blob], asset.name || ("library-video-" + (i + 1) + ".mp4"), { type: blob.type || asset.mime || "video/mp4" }));
-    }
-  } else {
-    for (let i = 0; i < localFiles.length; i++) {
-      say("Saving source video " + (i + 1) + " of " + localFiles.length + " to the media library…");
-      await imageKitUpload(localFiles[i], SPIN_VIDEO_FOLDER, "360-source-" + (i + 1) + ".mp4");
-    }
+  const localFiles = [...$("spinVideos").files];
+  if (selectedSpinOutput?.url) {
+    $("spinUrl").value = selectedSpinOutput.url;
+    $("spinVideos").value = "";
+    selectedSpinOutput = null;
+    renderSpinVideoSelection();
+    $("spinVideoStatus").textContent = "Existing processed 360° view attached directly. No reprocessing or upload was needed.";
+    return;
   }
-  const spinBlob = await makeSpin(files, say); say("Uploading processed 360° view…");
-  const out = await imageKitUpload(new File([spinBlob], "product.spin.json", { type: "application/json" }), "/atemart-hub/spins/", "product.spin.json");
-  $("spinUrl").value = out.url; $("spinVideos").value = ""; selectedSpinLibraryAssets = []; renderSpinVideoSelection();
-  $("spinVideoStatus").textContent = "360° view processed. Source video(s) are available in your media library for reuse.";
+  if (!localFiles.length) return;
+  if (localFiles.length > 3) throw new Error("Choose at most 3 videos.");
+  const say = t => { $("ferr").textContent = t; };
+  for (let i = 0; i < localFiles.length; i++) {
+    say("Saving source video " + (i + 1) + " of " + localFiles.length + " to the media library…");
+    await imageKitUpload(localFiles[i], SPIN_VIDEO_FOLDER, "360-source-" + (i + 1) + ".mp4");
+  }
+  const spinBlob = await makeSpin(localFiles, say);
+  say("Uploading processed 360° view…");
+  const out = await imageKitUpload(new File([spinBlob], "product.spin.json", { type: "application/json" }), SPIN_OUTPUT_FOLDER, "product.spin.json");
+  $("spinUrl").value = out.url;
+  $("spinVideos").value = "";
+  renderSpinVideoSelection();
+  $("spinVideoStatus").textContent = "360° view generated and saved. The processed output is now available in your library for reuse.";
 }
 const productForm = $("f");
 if (productForm) productForm.onsubmit = async e => {
