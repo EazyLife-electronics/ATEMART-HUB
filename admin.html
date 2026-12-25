@@ -663,12 +663,6 @@ function renderMediaPickerGrid() {
   const q = $("mediaPickerSearch").value.trim().toLowerCase();
   const list = mediaPickerAssets.filter(x => (x.name || x.filePath || "").toLowerCase().includes(q));
   grid.replaceChildren();
-  const selectedVisible = list.filter(a => mediaManagerSelected.has(a.fileId)).length;
-  const selectVisible = $("mediaManagerSelectVisible");
-  if (selectVisible) { selectVisible.checked = list.length > 0 && selectedVisible === list.length; selectVisible.indeterminate = selectedVisible > 0 && selectedVisible < list.length; selectVisible.disabled = mediaManagerDeleting || !list.length; }
-  $("mediaManagerSelectionCount").textContent = mediaManagerSelected.size + " selected";
-  $("mediaManagerBulkDelete").disabled = mediaManagerDeleting || mediaManagerSelected.size === 0;
-  $("mediaManagerBulkDelete").textContent = mediaManagerDeleting ? "Deleting…" : "Delete selected (" + mediaManagerSelected.size + ")";
   if (!list.length) {
     const empty = document.createElement("p"); empty.className = "mut";
     empty.textContent = "No images found in this folder."; grid.appendChild(empty); return;
@@ -915,6 +909,16 @@ function renderMediaManager() {
     const hay = [a.name, a.filePath, a.fileType, a.mime].join(" ").toLowerCase();
     return !q || hay.includes(q);
   });
+  const selectedVisible = list.filter(a => a.fileId && mediaManagerSelected.has(a.fileId)).length;
+  const selectVisible = $("mediaManagerSelectVisible");
+  if (selectVisible) {
+    selectVisible.checked = list.length > 0 && selectedVisible === list.filter(a => a.fileId).length;
+    selectVisible.indeterminate = selectedVisible > 0 && selectedVisible < list.filter(a => a.fileId).length;
+    selectVisible.disabled = mediaManagerDeleting || !list.some(a => a.fileId);
+  }
+  $("mediaManagerSelectionCount").textContent = mediaManagerSelected.size + " selected";
+  $("mediaManagerBulkDelete").disabled = mediaManagerDeleting || mediaManagerSelected.size === 0;
+  $("mediaManagerBulkDelete").textContent = mediaManagerDeleting ? "Deleting…" : "Delete selected (" + mediaManagerSelected.size + ")";
   grid.replaceChildren();
   if (!list.length) {
     const empty = document.createElement("p"); empty.className = "mut";
