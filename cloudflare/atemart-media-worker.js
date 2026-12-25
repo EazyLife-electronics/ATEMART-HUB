@@ -20,7 +20,7 @@ function cors(origin) {
   if (!ALLOWED_ORIGINS.has(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
@@ -32,6 +32,18 @@ function json(data, status, origin) {
     headers: { "Content-Type": "application/json; charset=utf-8", ...cors(origin) }
   });
 }
+function providerMessage(value, fallback) {
+  if (typeof value === "string" && value.trim()) return value;
+  if (value && typeof value === "object") {
+    for (const key of ["message", "error", "description", "detail"]) {
+      const item = value[key];
+      if (typeof item === "string" && item.trim()) return item;
+    }
+    try { return JSON.stringify(value).slice(0, 1200); } catch (_) {}
+  }
+  return fallback;
+}
+
 function decodeJwtPayload(token) {
   const part = token.split(".")[1];
   if (!part) throw new Error("Invalid token");
@@ -88,7 +100,7 @@ export default {
       return json({ error: "ImageKit Worker settings are incomplete." }, 500, origin);
     }
     if (!["/auth", "/files"].includes(pathname)) return json({ error: "Not found" }, 404, origin);
-    if (!["GET", "POST"].includes(request.method)) return json({ error: "Method not allowed" }, 405, origin);
+    if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Method not allowed" }, 405, origin);
     const auth = request.headers.get("Authorization") || "";
     if (!auth.startsWith("Bearer ")) return json({ error: "Sign in as an approved admin." }, 401, origin);
     try {
@@ -113,6 +125,23 @@ export default {
         const result = await imageKitResponse.json().catch(() => ({}));
         if (!imageKitResponse.ok) return json({ error: result.message || "ImageKit could not list this folder." }, imageKitResponse.status, origin);
         return json({ files: Array.isArray(result) ? result : [] }, 200, origin);
+      }
+      if (pathname === "/files" && request.method === "DELETE") {
+        const body = await request.json().catch(() => null);
+        const fileId = String(body?.fileId || "");
+        if (!/^[A-Za-z0-9_-]{8,128}$/.test(fileId)) return json({ error: "A valid ImageKit file ID is required." }, 400, origin);
+        const headers = { Authorization: "Basic " + btoa(env.IMAGEKIT_PRIVATE_KEY + ":") };
+        const detailResponse = await fetch("https://api.imagekit.io/v1/files/" + encodeURIComponent(fileId) + "/details", { headers });
+        const detail = await detailResponse.json().catch(() => ({}));
+        if (!detailResponse.ok) return json({ error: providerMessage(detail, "ImageKit could not verify this file."), providerStatus: detailResponse.status, providerResponse: detail }, detailResponse.status, origin);
+        const filePath = String(detail.filePath || "");
+        if (!filePath.startsWith("/atemart-hub/") || filePath.includes("..")) return json({ error: "This file is outside the ÀtẹMart media library. It was not deleted." }, 403, origin);
+        const deleteResponse = await fetch("https://api.imagekit.io/v1/files/" + encodeURIComponent(fileId), { method: "DELETE", headers });
+        if (!deleteResponse.ok) {
+          const failure = await deleteResponse.json().catch(() => ({}));
+          return json({ error: providerMessage(failure, "ImageKit could not delete this file."), providerStatus: deleteResponse.status, providerResponse: failure }, deleteResponse.status, origin);
+        }
+        return json({ deleted: true, fileId, filePath }, 200, origin);
       }
       return json({ error: "Not found" }, 404, origin);
     } catch (error) {
