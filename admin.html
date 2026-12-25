@@ -888,7 +888,12 @@ async function mediaManagerRequest(path, options = {}) {
     ...options, headers: { Authorization: "Bearer " + token, ...(options.headers || {}) }
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || "ImageKit request failed (" + response.status + ").");
+  if (!response.ok) {
+    const detail = payload.error;
+    const message = typeof detail === "string" ? detail : (detail && typeof detail === "object" ? (detail.message || detail.error || JSON.stringify(detail)) : "ImageKit request failed");
+    const provider = payload.providerStatus ? " (ImageKit HTTP " + payload.providerStatus + ")" : "";
+    throw new Error(message + provider + " [HTTP " + response.status + "]");
+  }
   return payload;
 }
 async function listMediaFolder(folder) {
