@@ -135,7 +135,7 @@ button{min-height:44px}
 <div id="savedImagePreview" class="mut" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
 <label for="spinVideos">360° view (optional): choose 1 to 3 videos, one full turn each, level view first</label>
 <input id="spinVideos" type="file" accept="video/*" multiple>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="sec" id="uploadSpinVideos">Upload 360° videos</button><button type="button" class="sec" id="browseSpinMedia">Choose processed 360° view from library</button><span class="mut" id="spinVideoStatus" role="status">Select source video(s), then upload them here. This is separate from saving the product.</span></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="sec" id="uploadSpinVideos">Upload 360° videos</button><button type="button" class="sec" id="browseSpinMedia">Choose processed 360° view from library</button><span class="mut" id="spinVideoStatus" role="status">Source videos are processed in your browser and are not stored in ImageKit. Only the finished 360° file is uploaded.</span></div>
 <div id="spinVideoSelection" class="mut" style="margin:4px 0 10px"></div>
 <label for="spinUrl">360° file link (clear this to remove the view)</label><input id="spinUrl" type="url">
 <label for="em2">Emoji (shown when there is no photo)</label><input id="em2" placeholder="🌾">
@@ -754,7 +754,7 @@ $("spinVideos").onchange = () => {
   if (files.length > 3 || files.some(f => !f.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(f.name))) {
     $("spinVideos").value = "";
     $("spinVideoStatus").textContent = files.length > 3 ? "Choose at most 3 videos." : "Please choose video files only.";
-  } else $("spinVideoStatus").textContent = files.length ? "Ready to upload " + files.length + " source video(s). Tap Upload 360° videos." : "Select source video(s), then upload them here.";
+  } else $("spinVideoStatus").textContent = files.length ? "Ready to process " + files.length + " video(s). Tap Upload 360° videos." : "Select source video(s). They are processed locally; only the finished 360° file is uploaded.";
   renderSpinVideoSelection();
 };
 function closeSpinPicker() { if (spinPickerModal) spinPickerModal.style.display = "none"; }
@@ -1149,24 +1149,20 @@ let uploadingSpin = false;
 async function uploadSpinToLibrary() {
   if (uploadingSpin) return;
   const localFiles = [...$("spinVideos").files];
-  if (!localFiles.length) { $("spinVideoStatus").textContent = "Choose one to three source videos first."; return; }
+  if (!localFiles.length) { $("spinVideoStatus").textContent = "Choose one to three videos to process first."; return; }
   if (localFiles.length > 3) { $("spinVideoStatus").textContent = "Choose at most 3 videos."; return; }
   if (localFiles.some(f => !f.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(f.name))) { $("spinVideoStatus").textContent = "Please choose video files only."; return; }
   const button = $("uploadSpinVideos"); uploadingSpin = true; button.disabled = true; button.textContent = "Processing…";
   $("spinVideoStatus").textContent = "Preparing 360° view…";
   try {
-    for (let i = 0; i < localFiles.length; i++) {
-      $("spinVideoStatus").textContent = "Saving source video " + (i + 1) + " of " + localFiles.length + " to your media library…";
-      await imageKitUpload(localFiles[i], SPIN_VIDEO_FOLDER, "360-source-" + (i + 1) + ".mp4");
-    }
     const say = message => { $("spinVideoStatus").textContent = message; };
     const spinBlob = await makeSpin(localFiles, say);
-    say("Uploading processed 360° view…");
+    say("Uploading the finished 360° view…");
     const out = await imageKitUpload(new File([spinBlob], "product.spin.json", { type: "application/json" }), SPIN_OUTPUT_FOLDER, "product.spin.json");
     $("spinUrl").value = out.url; $("spinVideos").value = ""; selectedSpinOutput = null; renderSpinVideoSelection();
     $("spinVideoStatus").textContent = "✓ 360° view uploaded successfully and attached to this product. You can now save the product, or continue editing.";
   } catch (error) {
-    $("spinVideoStatus").textContent = (error.message === "video" ? "That video could not be read. Try an MP4." : (error.message || "360° upload failed.")) + " Your product has not been saved.";
+    $("spinVideoStatus").textContent = (error.message === "video" ? "That video could not be read. Try an MP4." : (error.message || "360° upload failed.")) + " The source videos were not saved to ImageKit. Your product has not been saved.";
   } finally { uploadingSpin = false; button.disabled = false; button.textContent = "Upload 360° videos"; }
 }
 $("uploadSpinVideos").onclick = uploadSpinToLibrary;
