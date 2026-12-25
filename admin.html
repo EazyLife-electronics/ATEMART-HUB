@@ -920,7 +920,7 @@ function renderMediaManager() {
       img.style.cssText = "width:100%;height:100%;object-fit:contain"; preview.appendChild(img);
     } else {
       const glyph = document.createElement("span");
-      glyph.style.fontSize = "36px"; glyph.textContent = /json/i.test(asset.name || "") ? "360°" : /\\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(asset.name || asset.filePath || "") ? "▶" : "FILE";
+      glyph.style.fontSize = "36px"; glyph.textContent = /json/i.test(asset.name || "") ? "360°" : /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(asset.name || asset.filePath || "") ? "▶" : "FILE";
       preview.appendChild(glyph);
     }
     const name = document.createElement("strong"); name.textContent = asset.name || (asset.filePath || "Media file").split("/").pop();
