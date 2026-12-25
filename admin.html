@@ -132,6 +132,9 @@ button{min-height:44px}
 <label for="im">Uploaded photo links (first is main, up to 6). You can also paste HTTPS links.</label>
 <textarea id="im" rows="3" placeholder="Uploaded ImageKit links will appear here"></textarea>
 <div id="savedImagePreview" class="mut" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
+<label for="spinVideos">360° view (optional): choose 1 to 3 videos, one full turn each, level view first</label>
+<input id="spinVideos" type="file" accept="video/*" multiple>
+<label for="spinUrl">360° file link (clear this to remove the view)</label><input id="spinUrl" type="url">
 <label for="em2">Emoji (shown when there is no photo)</label><input id="em2" placeholder="🌾">
 <label><input id="pk" type="checkbox" style="width:auto;margin-right:6px">Price by packs (each full pack gets its own price)</label>
 <div class="mut" id="packPreview" style="margin:-2px 0 10px"></div>
@@ -232,6 +235,7 @@ import { confirmDialog, alertDialog, formDialog, previewDialog } from "./ui.js?v
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 import { setupCatalogueExports } from "./catalogue-export.mjs?v=20261221c";
 import { initThemeManager } from "./admin-theme-manager.mjs?v=20261221a";
+import { makeSpin } from "./spin.mjs?v=1";
 import { initFinance } from "./admin-finance.mjs?v=20261222j";
 import { initStaffCash, stopStaffCash } from "./admin-staff-cash.mjs?v=20261222c";
 
@@ -783,6 +787,26 @@ $("fc").onclick = () => { reset(); closeForm(); };
 renderTiers([]);
 
 let saving = false;
+async function uploadSpin() {
+  const files = [...$("spinVideos").files];
+  if (!files.length) return;
+  if (files.length > 3) throw new Error("Choose at most 3 videos.");
+  const say = t => { $("ferr").textContent = t; };
+  const blob = await makeSpin(files, say);
+  say("Uploading 360° view…");
+  const idToken = await auth.currentUser.getIdToken();
+  const res = await fetch(IMAGEKIT_AUTH_URL, { method: "POST", headers: { Authorization: "Bearer " + idToken } });
+  const a = await res.json();
+  if (!res.ok) throw new Error(a.error || "Could not authorise uploads.");
+  const body = new FormData();
+  Object.entries({ fileName: "product.spin.json", publicKey: a.publicKey, token: a.token, expire: a.expire, signature: a.signature, folder: "/atemart-hub/spins/", useUniqueFileName: "true" }).forEach(([k, v]) => body.append(k, v));
+  body.append("file", blob, "product.spin.json");
+  const up = await fetch("https://upload.imagekit.io/api/v1/files/upload", { method: "POST", body });
+  const out = await up.json();
+  if (!up.ok || !out.url) throw new Error(out.message || "360° upload failed.");
+  $("spinUrl").value = out.url;
+  $("spinVideos").value = "";
+}
 const productForm = $("f");
 if (productForm) productForm.onsubmit = async e => {
   e.preventDefault();
@@ -798,10 +822,13 @@ if (productForm) productForm.onsubmit = async e => {
       catch (x) { $("ferr").textContent = (x.message || "Photo upload failed.") + " Nothing was saved."; return; }
       $("ferr").textContent = "";
     }
+    try { await uploadSpin(); }
+    catch (x) { $("ferr").textContent = (x.message === "video" ? "That video could not be read. Try an MP4." : x.message || "360° view failed.") + " Nothing was saved."; return; }
+    $("ferr").textContent = "";
     const images = $("im").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6);
     if (images.some(s => !/^https:\/\//.test(s))) { $("ferr").textContent = "Each photo link must start with https://"; return; }
     const searchTerms = $("sk").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 30);
-    const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers: tr.tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), searchTerms, inStock: $("st").checked, pricingMode: $("pk").checked ? "pack" : "tier" };
+    const data = { name: $("nm").value.trim(), category: $("ct").value.trim(), unit: $("un").value.trim(), tiers: tr.tiers, emoji: $("em2").value.trim(), images, imageUrl: images[0] || "", description: $("de").value.trim(), spinUrl: $("spinUrl").value.trim(), searchTerms, inStock: $("st").checked, pricingMode: $("pk").checked ? "pack" : "tier" };
     const wasEdit = !!editId;
     try {
       if (editId) await setDoc(doc(db, "products", editId), data, { merge: true });
@@ -830,7 +857,7 @@ $("pl").onclick = async e => {
     renderTiers(p.tiers);
     $("em2").value = p.emoji || ""; $("st").checked = p.inStock !== false; $("pk").checked = p.pricingMode === "pack"; packPreview();
     $("im").value = (p.images && p.images.length ? p.images : (p.imageUrl ? [p.imageUrl] : [])).join("\n");
-    $("de").value = p.description || ""; $("sk").value = Array.isArray(p.searchTerms) ? p.searchTerms.join(", ") : (p.searchTerms || ""); renderAttachedImagePreviews();
+    $("spinUrl").value = p.spinUrl || ""; $("de").value = p.description || ""; $("sk").value = Array.isArray(p.searchTerms) ? p.searchTerms.join(", ") : (p.searchTerms || ""); renderAttachedImagePreviews();
     $("ft").textContent = "Edit product"; openForm();
   }
   if (d.d) {

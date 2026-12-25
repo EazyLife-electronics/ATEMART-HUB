@@ -134,6 +134,7 @@ body:has(dialog[open]){overflow:hidden}
 @media (prefers-reduced-motion:reduce){.sk .ph,.sk .l,.cartbtn.bump,.p{animation:none;transition:none}.p:hover{transform:none}}
 
 /* ---- product photo viewer ---- */
+.gal [hidden]{display:none!important}
 .gal .main{position:relative;height:340px;border-radius:12px;overflow:hidden;isolation:isolate;background:var(--tint);display:grid;place-items:center;font-size:84px;touch-action:pan-y;cursor:zoom-in;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 @media(max-width:640px){.gal .main{height:min(86vw,380px)}}
 .gal .main .bk{position:absolute;left:-24px;top:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(22px) saturate(1.15);z-index:0;pointer-events:none}
@@ -324,6 +325,7 @@ import { auth, db, openAuth, onAuthStateChanged, signOut, sendEmailVerification 
 import { collection, getDocs, getDoc, setDoc, deleteDoc, doc, serverTimestamp, orderBy, query, where, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fold, buildProductIndex, searchProducts, suggestProducts } from "./search.js?v=20261220s";
 import { WHATSAPP } from "./firebase-config.js";
+import { mountSpin } from "./spin.mjs?v=1";
 import { whatsappText, smsText, whatsappUrl, smsUrl } from "./notify.js?v=20261221c";
 
 let P = [], cart = {}, cat = "All", term = "", user = null, paymentAccounts = [];
@@ -620,6 +622,17 @@ ${rel.length ? `<div class="mut" style="margin-top:16px">More in ${esc(p.categor
   updatePdp();
   viewer?.destroy();
   viewer = $("pdpMain").querySelector(".fg") ? createViewer($("pdpMain")) : null;
+  if (p.spinUrl) add360(p.spinUrl);
+}
+// "View 360°" swaps the photo for the spin; the file is only downloaded when asked for
+function add360(url) {
+  const gal = $("pdpB").querySelector(".gal"), main = $("pdpMain");
+  const btn = document.createElement("button"), box = document.createElement("div");
+  btn.className = "sm"; btn.textContent = "View 360°"; box.hidden = true;
+  gal.append(box, btn);
+  const show = on => { box.hidden = !on; main.hidden = on; btn.textContent = on ? "Back to photos" : "View 360°"; };
+  btn.onclick = () => { const on = box.hidden; show(on); if (on && !box.querySelector("img")) mountSpin(box, url); };
+  gal.addEventListener("click", e => { if (e.target.closest("[data-ti]")) show(false); });
 }
 const HINT = matchMedia("(pointer:coarse)").matches ? "Hold and move to zoom" : "Click to zoom";
 let viewer = null;
