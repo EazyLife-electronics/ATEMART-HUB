@@ -1066,7 +1066,7 @@ async function bulkDeleteManagedMedia(singleAsset = null) {
   try { await loadMediaManager(); } catch (_) { renderMediaManager(); }
   if (failed.length) {
     const details = failed.slice(0, 8).map(x => "• " + (x.asset.name || x.asset.filePath) + ": " + x.message).join("\n");
-    alertDialog({ title: "Bulk delete finished with some failures", text: deleted.length + " file(s) deleted. " + failed.length + " file(s) could not be deleted and remain selected.\n\n" + details + (failed.length > 8 ? "\n…plus " + (failed.length - 8) + " more." : "") });
+    alertDialog(deleted.length + " file(s) deleted. " + failed.length + " file(s) could not be deleted and remain selected.\n\n" + details + (failed.length > 8 ? "\n…plus " + (failed.length - 8) + " more." : ""), "Bulk delete finished with some failures");
   } else {
     toast(deleted.length + " media file(s) deleted successfully.");
   }
