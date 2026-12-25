@@ -790,7 +790,7 @@ function openSpinPicker() {
     $("spinPickerClose").onclick = closeSpinPicker;
     spinPickerModal.addEventListener("click", e => { if (e.target === spinPickerModal) closeSpinPicker(); });
     $("spinPickerSearch").oninput = renderSpinPickerGrid;
-    $("spinPickerApply").onclick = () => { selectedSpinLibraryAssets = spinLibraryAssets.filter(x => spinPickerSelection.has(x.url)); $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = selectedSpinLibraryAssets.length + " library video(s) selected. They will be processed without uploading them again."; closeSpinPicker(); };
+    $("spinPickerApply").onclick = () => { selectedSpinLibraryAssets = [...spinPickerSelection].map(url => spinLibraryAssets.find(x => x.url === url)).filter(Boolean); $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = selectedSpinLibraryAssets.length + " library video(s) selected. They will be processed without uploading them again."; closeSpinPicker(); };
   }
   spinPickerSelection = new Set(selectedSpinLibraryAssets.map(x => x.url)); $("spinPickerSearch").value = ""; spinPickerModal.style.display = "flex"; loadSpinPicker();
 }
@@ -846,8 +846,8 @@ function closeForm() { $("ft").hidden = true; $("f").hidden = true; $("addNew").
 function reset() {
   editId = null; $("f").reset(); renderTiers([]);
   selectedPhotoFiles = []; showPhotoPreviews(); renderAttachedImagePreviews();
-  selectedSpinLibraryAssets = []; $("spinVideos").value = ""; renderSpinVideoSelection();
-  $("uploadStatus").textContent = ""; $("skIdeas").innerHTML = ""; $("st").checked = true;
+  selectedSpinLibraryAssets = []; $("spinVideos").value = ""; renderSpinVideoSelection(); $("spinVideoStatus").textContent = "New videos are saved to your library automatically when the product is saved.";
+  $("uploadStatus") = ""; $("skIdeas").innerHTML = ""; $("st").checked = true;
   $("ft").textContent = "Add a product"; $("ferr").textContent = ""; packPreview();
 }
 $("addNew").onclick = () => { reset(); openForm(); $("nm").focus(); };
