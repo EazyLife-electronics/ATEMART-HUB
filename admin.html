@@ -100,7 +100,7 @@ button{min-height:44px}
 <div class="tabs"><button id="t0">Overview</button><button class="sec" id="t1">Products</button><button class="sec" id="t2">Orders</button><button class="sec" id="t3">Customers</button><button class="sec" id="t4">Staff</button><button class="sec" id="t5">Inventory</button><button class="sec" id="t11">Stock network</button><button class="sec" id="t6">Purchases</button><button class="sec" id="t12">Supplier transit</button><button class="sec" id="t7">Reports</button><button class="sec" id="t10">Accounts &amp; Finance</button><button class="sec" id="t13">Staff cash</button><button class="sec" id="t8">Payment accounts</button><button class="sec" id="t9">Theme manager</button><button class="sec" id="t14">Media manager</button></div>
 
 <div id="th" hidden><h2>Theme &amp; Experience Manager</h2><div id="themeManager" class="mut">Loading theme controls…</div></div>
-<div id="mm" hidden><h2>Media manager</h2><p class="mut">Browse ÀtẹMart ImageKit files, check product references and safely remove unused or retired media. Usage checks cover product photos and 360° links.</p><div class="card"><div class="two"><div><label for="mediaManagerFolder">Folder</label><select id="mediaManagerFolder"><option value="all">All ÀtẹMart folders</option><option value="/atemart-hub/products/">Products</option><option value="/atemart-hub/general/">General</option><option value="/atemart-hub/spins/">Processed 360° views</option><option value="/atemart-hub/spin-videos/">Source 360° videos</option></select></div><div><label for="mediaManagerSearch">Search files</label><input id="mediaManagerSearch" type="search" placeholder="Filename or folder"></div></div><div class="item"><span id="mediaManagerStatus" class="mut" role="status">Open this tab to load your ImageKit library.</span><button type="button" class="sec" id="mediaManagerRefresh">Refresh library</button></div></div><div id="mediaManagerGrid" class="grid"></div></div>
+<div id="mm" hidden><h2>Media manager</h2><p class="mut">Browse ÀtẹMart ImageKit files, check product references and safely remove unused or retired media. Usage checks cover product photos and 360° links.</p><div class="card"><div class="two"><div><label for="mediaManagerFolder">Folder</label><select id="mediaManagerFolder"><option value="all">All ÀtẹMart folders</option><option value="/atemart-hub/products/">Products</option><option value="/atemart-hub/general/">General</option><option value="/atemart-hub/spins/">Processed 360° views</option><option value="/atemart-hub/spin-videos/">Source 360° videos</option></select></div><div><label for="mediaManagerSearch">Search files</label><input id="mediaManagerSearch" type="search" placeholder="Filename or folder"></div></div><div class="item"><span id="mediaManagerStatus" class="mut" role="status">Open this tab to load your ImageKit library.</span><button type="button" class="sec" id="mediaManagerRefresh">Refresh library</button></div></div><div id="mediaManagerGrid" class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px"></div></div>
 <div id="dv"><h2>Business overview</h2><p class="mut">Live sales and operations snapshot. Sales totals count confirmed, out-for-delivery and delivered orders.</p><div id="dashMetrics" class="two"></div><div class="card"><h2 style="margin-top:0">Best-selling products</h2><div id="dashProducts" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Sales by staff</h2><div id="dashStaff" class="mut">Waiting for order data…</div></div><div class="card"><h2 style="margin-top:0">Stock intelligence</h2><p class="mut">Reorder suggestions use the last 30 days of confirmed sales and current recorded stock. Suggestions are estimates, not purchase orders.</p><div id="dashStockInsights" class="mut">Loading stock insights…</div></div></div>
 
 <div id="pv">
@@ -920,7 +920,7 @@ function renderMediaManager() {
       img.style.cssText = "width:100%;height:100%;object-fit:contain"; preview.appendChild(img);
     } else {
       const glyph = document.createElement("span");
-      glyph.style.fontSize = "36px"; glyph.textContent = /json/i.test(asset.name || "") ? "360°" : /video/i.test(asset.fileType || asset.mime || "") ? "▶" : "FILE";
+      glyph.style.fontSize = "36px"; glyph.textContent = /json/i.test(asset.name || "") ? "360°" : /\\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(asset.name || asset.filePath || "") ? "▶" : "FILE";
       preview.appendChild(glyph);
     }
     const name = document.createElement("strong"); name.textContent = asset.name || (asset.filePath || "Media file").split("/").pop();
@@ -965,7 +965,7 @@ async function loadMediaManager() {
     $("mediaManagerStatus").textContent = error.message || "Could not load ImageKit media.";
   } finally { mediaManagerLoading = false; }
 }
-async function deleteManagedMedia(asset, usage, button) {
+async function deleteManagedMedia(asset, usage, button) {\n  let referencesChanged = false;
   if (!asset.fileId) { alertDialog({ title: "Cannot delete this file", text: "ImageKit did not return a file ID for this item. No changes were made." }); return; }
   const names = usage.map(x => "• " + x.name).join("\n");
   const text = usage.length
@@ -986,7 +986,7 @@ async function deleteManagedMedia(asset, usage, button) {
         patch.imageUrl = nextImages[0] || "";
       }
       if (product.spinUrl && mediaUrlKey(product.spinUrl) === mediaUrlKey(asset.url)) patch.spinUrl = "";
-      if (Object.keys(patch).length) await updateDoc(doc(db, "products", product.id), patch);
+      if (Object.keys(patch).length) { await updateDoc(doc(db, "products", product.id), patch); referencesChanged = true; }
     }
     await mediaManagerRequest("", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: asset.fileId }) });
     toast("Media file deleted" + (usage.length ? " and product links removed." : "."));
