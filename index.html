@@ -765,7 +765,7 @@ $("pdpDlg").addEventListener("close", () => {
   pdpPushes = 0;
 });
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-o],[data-ti],[data-spin],[data-pa],[data-pq],[data-qo],[data-sh],[data-vc],[data-pc],[data-cm],[data-cp],[data-cr]");
+  const b = e.target.closest("[data-o],[data-ti],[data-spin],[data-model],[data-pa],[data-pq],[data-qo],[data-sh],[data-vc],[data-pc],[data-cm],[data-cp],[data-cr]");
   if (!b) return;
   const d = b.dataset, p = pdpId && find(pdpId);
   if (d.o) { if (term.trim()) { learn(term, d.o); addRecent(term); } openPdp(d.o); }
