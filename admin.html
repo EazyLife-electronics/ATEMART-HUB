@@ -818,9 +818,9 @@ const spinPreviewCache = new Map();
 const MODEL_VIEWER_THUMBNAIL_LIB = "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js";
 let modelViewerThumbnailReady = null;
 function is3DModelAsset(asset) {
-  const name = [asset.name, asset.filePath, asset.url].filter(Boolean).join(" ").toLowerCase().split("?")[0];
+  const name = [asset.name, asset.filePath, asset.url].filter(Boolean).join(" ").toLowerCase().split(/[?#]/)[0];
   const mime = String(asset.mime || asset.mimeType || "").toLowerCase();
-  return /\\.(glb|gltf)(?:$|[\\s#])/i.test(name) || mime.includes("model/gltf-binary") || mime.includes("model/gltf+json");
+  return name.endsWith(".glb") || name.endsWith(".gltf") || mime.includes("model/gltf-binary") || mime.includes("model/gltf+json");
 }
 async function load3DModelThumbnail(asset, host, fallback) {
   if (!asset?.url || host.dataset.loaded === "1") return;
