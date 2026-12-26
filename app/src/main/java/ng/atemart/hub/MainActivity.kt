@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                     val uri = request.url
                     val host = uri.host.orEmpty()
                     if (uri.scheme == "https" &&
-                        (host == SITE_HOST || host.endsWith(".github.io"))
+                        (host == SITE_HOST || host == LEGACY_SITE_HOST)
                     ) return false
 
                     if (uri.scheme == "http" || uri.scheme == "https" ||
@@ -241,7 +241,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val HOME_URL = "https://eazylife-electronics.github.io/ATEMART-HUB/"
-        private const val SITE_HOST = "eazylife-electronics.github.io"
+        private const val HOME_URL = "https://raw.githack.com/EazyLife-electronics/ATEMART-HUB/main/"
+        private const val SITE_HOST = "raw.githack.com"
+        private const val LEGACY_SITE_HOST = "eazylife-electronics.github.io"
     }
 }
