@@ -34,7 +34,7 @@ export async function mountModel(stage, url) {
   const button = (label, name, action) => {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = label; b.setAttribute("aria-label", name);
-    b.style.cssText = "min-width:40px;padding:7px 9px;border:1px solid #9996;border-radius:8px;background:#fff;color:#123;font-weight:700;width:auto;margin:0";
+    b.style.cssText = "min-width:38px;padding:6px 8px;font-size:13px;line-height:1.2;border:1px solid #9996;border-radius:8px;background:#fff;color:#123;font-weight:700;width:auto;margin:0";
     b.onclick = (e) => { e.stopPropagation(); action(); };
     bar.append(b);
   };
@@ -51,7 +51,7 @@ export async function mountModel(stage, url) {
   button("Reset", "Reset view", () => { pan = [0, 0]; mv.cameraTarget = "auto auto auto"; mv.fieldOfView = "30deg"; view(0, 70); });
 
   const wrap = document.createElement("div");
-  wrap.style.cssText = "width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto";
+  wrap.style.cssText = "width:100%;height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;font-size:13px;line-height:1.2";
   wrap.append(mv, bar);
   mv.addEventListener("error", () => { stage.textContent = "This 3D file could not be opened."; delete stage.dataset.loaded; });
   mv.src = url;
