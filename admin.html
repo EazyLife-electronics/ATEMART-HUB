@@ -815,6 +815,45 @@ function isSpinOutput(x) {
   return name.endsWith(".json") || mime.includes("json");
 }
 const spinPreviewCache = new Map();
+const MODEL_VIEWER_THUMBNAIL_LIB = "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js";
+let modelViewerThumbnailReady = null;
+function is3DModelAsset(asset) {
+  const name = [asset.name, asset.filePath, asset.url].filter(Boolean).join(" ").toLowerCase().split("?")[0];
+  const mime = String(asset.mime || asset.mimeType || "").toLowerCase();
+  return /\\.(glb|gltf)(?:$|[\\s#])/i.test(name) || mime.includes("model/gltf-binary") || mime.includes("model/gltf+json");
+}
+async function load3DModelThumbnail(asset, host, fallback) {
+  if (!asset?.url || host.dataset.loaded === "1") return;
+  host.dataset.loaded = "1";
+  try {
+    modelViewerThumbnailReady ||= import(MODEL_VIEWER_THUMBNAIL_LIB).then(() => customElements.whenDefined("model-viewer"));
+    await modelViewerThumbnailReady;
+    const viewer = document.createElement("model-viewer");
+    viewer.setAttribute("src", asset.url);
+    viewer.setAttribute("alt", "3D thumbnail of " + (asset.name || "product model"));
+    viewer.setAttribute("camera-orbit", "25deg 70deg 105%");
+    viewer.setAttribute("field-of-view", "30deg");
+    viewer.setAttribute("environment-image", "neutral");
+    viewer.setAttribute("shadow-intensity", "0.55");
+    viewer.setAttribute("interaction-prompt", "none");
+    viewer.setAttribute("disable-zoom", "");
+    viewer.setAttribute("disable-pan", "");
+    viewer.setAttribute("loading", "eager");
+    viewer.style.cssText = "width:100%;height:100%;background:transparent;pointer-events:none";
+    viewer.addEventListener("load", () => { fallback.hidden = true; }, { once: true });
+    viewer.addEventListener("error", () => {
+      host.replaceChildren();
+      host.dataset.loaded = "0";
+      fallback.textContent = "3D thumbnail unavailable";
+      fallback.hidden = false;
+    }, { once: true });
+    host.replaceChildren(viewer);
+  } catch (_) {
+    host.dataset.loaded = "0";
+    fallback.textContent = "3D thumbnail unavailable";
+    fallback.hidden = false;
+  }
+}
 async function loadSpinPreview(asset, image, fallback) {
   if (spinPreviewCache.has(asset.url)) {
     const cached = spinPreviewCache.get(asset.url);
@@ -983,11 +1022,12 @@ function renderMediaManager() {
     empty.textContent = "No files found. Try another folder or search.";
     grid.appendChild(empty); return;
   }
-  const spinObserver = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+  const mediaPreviewObserver = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
     entries.forEach(entry => {
       if (!entry.isIntersecting) return;
-      const target = entry.target; spinObserver.unobserve(target);
-      loadSpinPreview(target._spinAsset, target._spinImage, target._spinFallback);
+      const target = entry.target; mediaPreviewObserver.unobserve(target);
+      if (target._mediaKind === "spin") loadSpinPreview(target._spinAsset, target._spinImage, target._spinFallback);
+      else if (target._mediaKind === "model") load3DModelThumbnail(target._modelAsset, target._modelHost, target._modelFallback);
     });
   }, { root: grid, rootMargin: "180px" }) : null;
   list.forEach(asset => {
@@ -995,6 +1035,7 @@ function renderMediaManager() {
     card.className = "card";
     card.style.cssText = "min-width:0;margin:0;padding:9px;display:flex;flex-direction:column;gap:6px";
     const isSpin = isSpinOutput(asset);
+    const isModel = is3DModelAsset(asset);
     const isImage = asset.fileType === "image" || String(asset.mime || asset.mimeType || "").startsWith("image/");
     const preview = document.createElement("div");
     preview.style.cssText = "aspect-ratio:1;background:var(--bg);border-radius:8px;overflow:hidden;display:grid;place-items:center;position:relative";
@@ -1005,10 +1046,23 @@ function renderMediaManager() {
       fallback.style.cssText = "font-size:12px;color:var(--mut);padding:8px;text-align:center";
       preview.append(img, fallback);
       card._spinAsset = asset; card._spinImage = img; card._spinFallback = fallback;
-      if (spinObserver) spinObserver.observe(card); else loadSpinPreview(asset, img, fallback);
+      if (mediaPreviewObserver) mediaPreviewObserver.observe(card); else loadSpinPreview(asset, img, fallback);
       const watermark = document.createElement("span"); watermark.textContent = "↻ 360°";
       watermark.style.cssText = "position:absolute;right:7px;bottom:7px;background:rgba(6,75,41,.88);color:#fff;border:1px solid rgba(255,255,255,.65);border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;letter-spacing:.2px;pointer-events:none";
       preview.appendChild(watermark);
+      card._mediaKind = "spin";
+    } else if (isModel) {
+      const host = document.createElement("div");
+      host.style.cssText = "width:100%;height:100%;min-height:0;overflow:hidden;pointer-events:none";
+      const fallback = document.createElement("span");
+      fallback.textContent = "Loading 3D thumbnail…";
+      fallback.style.cssText = "font-size:12px;color:var(--mut);padding:8px;text-align:center";
+      preview.append(host, fallback);
+      card._mediaKind = "model"; card._modelAsset = asset; card._modelHost = host; card._modelFallback = fallback;
+      const watermark = document.createElement("span"); watermark.textContent = "3D";
+      watermark.style.cssText = "position:absolute;right:7px;bottom:7px;background:rgba(6,75,41,.88);color:#fff;border:1px solid rgba(255,255,255,.65);border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800;pointer-events:none";
+      preview.appendChild(watermark);
+      if (mediaPreviewObserver) mediaPreviewObserver.observe(card); else load3DModelThumbnail(asset, host, fallback);
     } else if (isImage && (asset.thumbnail || asset.thumbnailUrl || asset.url)) {
       const img = document.createElement("img"); img.src = asset.thumbnail || asset.thumbnailUrl || asset.url;
       img.alt = asset.name || "ImageKit media"; img.loading = "lazy";
