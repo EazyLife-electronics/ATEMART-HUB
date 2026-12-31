@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Walk the store | ÀTẸMART HUB</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#fbfaf6;color:#16221a;font:15px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+button,a.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 14px;background:#087A32;color:#fff;text-decoration:none;text-align:center;cursor:pointer}
+button:disabled{opacity:.5}
+.alt{background:#edf6e7;color:#064B29}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;display:flex;gap:6px;overflow-x:auto;background:#064B29}
+#top>*{flex:none;padding:8px 12px}
+#top [aria-pressed=true]{background:#F15A24;color:#fff}
+#bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#bar button{pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:none}
+#note{position:fixed;top:45%;left:20px;right:20px;text-align:center;pointer-events:none}
+#veil{position:fixed;inset:0;display:flex;align-items:flex-end;background:#06210f66;backdrop-filter:blur(8px)}
+#veil[hidden]{display:none}
+#sheet{width:100%;max-width:520px;max-height:85%;overflow:auto;margin:auto auto 0;background:#fff;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:10px}
+#sheet img{width:100%;height:34vh;object-fit:contain}
+#sheet h2,#sheet p{margin:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<nav id="top"><a class="btn alt" href="index.html">Normal shop</a></nav>
+<p id="note">Opening the store…</p>
+<div id="bar"><button id="go">Hold to walk</button><button id="cartBtn">Cart (0)</button></div>
+<div id="veil" hidden><div id="sheet"></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { db } from "./auth.js?v=20261220c";
+import { collection, getDocs, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const nf = x => "₦" + Number(x).toLocaleString("en-NG");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+let P = [], cart = {}, openId = null, cat = "";
+const find = id => P.find(p => p.id === id);
+
+// Same pricing rules as index.html
+const unit = (p, q) => p.tiers.reduce((u, t) => q >= t.min ? t.price : u, p.tiers[0].price);
+function lineTotal(p, q) {
+  if (p.pricingMode !== "pack" || p.tiers.length < 2) return q * unit(p, q);
+  let r = q, sum = 0;
+  for (let i = p.tiers.length - 1; i > 0; i--) {
+    const t = p.tiers[i], n = Math.floor(r / t.min) * t.min;
+    sum += n * t.price; r -= n;
+  }
+  return Math.round((sum + r * p.tiers[0].price) * 100) / 100;
+}
+const imgs = p => p.images?.length ? p.images : (p.imageUrl ? [p.imageUrl] : []);
+const small = u => u.includes("ik.imagekit.io") && !u.includes("?") ? u + "?tr=w-256" : u;
+
+/* ---------- The room ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#f3efe2");
+scene.fog = new THREE.Fog("#f3efe2", 10, 28);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 60);
+camera.position.set(0, 1.55, 1);
+camera.rotation.order = "YXZ";
+scene.add(camera, new THREE.HemisphereLight("#ffffff", "#8a7a60", 2.6));
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const paint = c => new THREE.MeshLambertMaterial({ color: c });
+function box(parent, material, w, h, d, x, y, z) {
+  const m = new THREE.Mesh(cube, material);
+  m.scale.set(w, h, d); m.position.set(x, y, z); parent.add(m);
+  return m;
+}
+function label(text, bg, w = 256, h = 256) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 30px system-ui";
+  const lines = [""];
+  String(text).split(" ").forEach(word => {
+    const i = lines.length - 1, next = (lines[i] + " " + word).trim();
+    if (g.measureText(next).width > w - 20 && lines[i]) lines.push(word); else lines[i] = next;
+  });
+  lines.forEach((l, i) => g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 36, w - 12));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* ---------- One aisle per category ---------- */
+let aisle = new THREE.Group(), items = [], length = 10;
+const loader = new THREE.TextureLoader();
+function build(name) {
+  cat = name;
+  aisle.traverse(o => { if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
+  scene.remove(aisle); aisle = new THREE.Group(); scene.add(aisle); items = [];
+  const list = P.filter(p => (p.category || "Other") === name);
+  const slots = Math.ceil(list.length / 6); // 2 sides x 3 shelves
+  length = Math.max(8, slots * .8 + 4);
+  box(aisle, paint("#d9b98a"), 4.4, .1, length + 4, 0, -.05, -length / 2);
+  const wood = paint("#7a5232");
+  [-1, 1].forEach(s => [.35, .95, 1.55].forEach(y => box(aisle, wood, .6, .06, length, s * 1.75, y, -length / 2)));
+  list.forEach((p, i) => {
+    const side = i % 2 ? 1 : -1, level = [1, 2, 0][Math.floor(i / 2) % 3], z = -2 - Math.floor(i / 6) * .8;
+    const front = new THREE.MeshBasicMaterial({ map: label(p.name, "#087A32") });
+    const m = box(aisle, front, .45, .45, .55, side * 1.7, .61 + level * .6, z);
+    m.userData.id = p.id; items.push(m);
+    const url = imgs(p)[0];
+    if (url) loader.load(small(url), t => {
+      if (m.parent !== aisle) return t.dispose();
+      t.colorSpace = THREE.SRGBColorSpace; front.map.dispose(); front.map = t; front.needsUpdate = true;
+    });
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(.5, .11), new THREE.MeshBasicMaterial({ map: label(nf(p.tiers[0].price), "#F15A24", 160, 36) }));
+    tag.position.set(side * 1.44, .35 + level * .6, z); tag.rotation.y = -side * Math.PI / 2; aisle.add(tag);
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .5), new THREE.MeshBasicMaterial({ map: label(name, "#064B29", 480, 100) }));
+  sign.position.set(0, 2.5, -3); aisle.add(sign);
+  camera.position.set(0, 1.55, 1); camera.rotation.set(-.1, 0, 0);
+  document.querySelectorAll("#top button").forEach(b => b.setAttribute("aria-pressed", b.textContent === name));
+}
+
+/* ---------- The trolley that fills up ---------- */
+const trolley = new THREE.Group();
+trolley.position.set(0, -.62, -1); camera.add(trolley);
+const metal = paint("#444a50");
+box(trolley, metal, .62, .02, .45, 0, 0, 0);
+[-.31, .31].forEach(x => box(trolley, metal, .02, .2, .45, x, .1, 0));
+[-.225, .225].forEach(z => box(trolley, metal, .62, .2, .02, 0, .1, z));
+const load = new THREE.Group(); trolley.add(load);
+const colours = ["#F15A24", "#9AD83C", "#e8c547", "#3b82c4", "#b4465a"].map(paint);
+function fillTrolley() {
+  load.clear();
+  const ids = Object.keys(cart);
+  let n = 0;
+  ids.forEach((id, k) => {
+    for (let j = 0; j < Math.min(cart[id], 6) && n < 36; j++, n++)
+      box(load, colours[k % 5], .13, .09, .12, -.21 + (n % 4) * .14, .06 + Math.floor(n / 12) * .095, -.14 + Math.floor(n / 4) % 3 * .14);
+  });
+  $("cartBtn").textContent = `Cart (${ids.length})`;
+}
+
+/* ---------- Cart, shared with index.html ---------- */
+function readCart() {
+  try { cart = JSON.parse(localStorage.getItem("atemart-cart")) || {}; } catch (e) { cart = {}; }
+  if (P.length) Object.keys(cart).forEach(id => { if (!find(id)) delete cart[id]; });
+  fillTrolley();
+}
+function setQty(id, q) {
+  if (q > 0) cart[id] = q; else delete cart[id];
+  try {
+    localStorage.setItem("atemart-cart", JSON.stringify(cart));
+    const unsel = JSON.parse(localStorage.getItem("atemart-unsel")) || [];
+    localStorage.setItem("atemart-unsel", JSON.stringify(unsel.filter(x => x !== id)));
+  } catch (e) {}
+  fillTrolley();
+}
+addEventListener("storage", readCart);
+addEventListener("pageshow", readCart);
+
+/* ---------- Product and cart sheets ---------- */
+function show(html) { $("sheet").innerHTML = html; $("veil").hidden = false; }
+function productSheet(id) {
+  const p = find(id), q = cart[id] || 0, u = imgs(p)[0]; openId = id;
+  show(`${u ? `<img src="${esc(u)}" alt="">` : ""}<h2>${esc(p.name)}</h2>
+  <p>${p.tiers.map(t => `${t.min}+ : ${nf(t.price)} per ${esc(p.unit)}`).join("<br>")}</p>
+  <a class="btn alt" href="index.html#p/${encodeURIComponent(id)}">Full details, 360 and 3D</a>
+  <div class="row"><button class="alt" data-q="${q - 1}" ${q ? "" : "disabled"}>Remove one</button><strong>${q} in cart</strong>
+  <button data-q="${q + 1}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add one"}</button></div>
+  <button class="alt" data-close="1">Keep shopping</button>`);
+}
+function cartSheet() {
+  openId = null;
+  const ids = Object.keys(cart);
+  show(`<h2>Your cart</h2>${ids.map(id => `<div class="row"><span>${cart[id]} × ${esc(find(id)?.name)}</span><button class="alt" data-open="${esc(id)}">${find(id) ? nf(lineTotal(find(id), cart[id])) : ""} Change</button></div>`).join("") || "<p>Your trolley is empty. Tap an item on a shelf to add it.</p>"}
+  ${ids.length ? `<p><strong>Total ${nf(ids.reduce((t, id) => t + (find(id) ? lineTotal(find(id), cart[id]) : 0), 0))}</strong></p><a class="btn" href="index.html">Check out in the normal shop</a>` : ""}
+  <button class="alt" data-close="1">Keep shopping</button>`);
+}
+$("veil").addEventListener("click", e => {
+  const d = e.target.dataset;
+  if (e.target === $("veil") || d.close) $("veil").hidden = true;
+  else if (d.q !== undefined) { setQty(openId, Number(d.q)); productSheet(openId); }
+  else if (d.open && find(d.open)) productSheet(d.open);
+});
+$("cartBtn").onclick = () => P.length && cartSheet();
+
+/* ---------- Walking: drag to look and walk, or hold the button ---------- */
+let last = null, moved = 0, held = false;
+const cv = renderer.domElement, ray = new THREE.Raycaster();
+function walk(step) {
+  const z = camera.position.z, x = camera.position.x;
+  camera.position.x = THREE.MathUtils.clamp(x - Math.sin(camera.rotation.y) * step, -.8, .8);
+  camera.position.z = THREE.MathUtils.clamp(z - Math.cos(camera.rotation.y) * step, -length + 1, 1.5);
+}
+cv.onpointerdown = e => { last = e; moved = 0; cv.setPointerCapture(e.pointerId); };
+cv.onpointermove = e => {
+  if (!last) return;
+  const dx = e.clientX - last.clientX, dy = e.clientY - last.clientY;
+  moved += Math.abs(dx) + Math.abs(dy); last = e;
+  camera.rotation.y += dx * .005;
+  walk(dy * .012);
+};
+cv.onpointerup = e => {
+  last = null;
+  if (moved > 10) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const hit = ray.intersectObjects(items)[0];
+  if (hit) productSheet(hit.object.userData.id);
+};
+cv.onpointercancel = () => { last = null; };
+$("go").onpointerdown = e => { held = true; $("go").setPointerCapture(e.pointerId); };
+$("go").onpointerup = $("go").onpointercancel = () => { held = false; };
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05);
+  if (held) walk(dt * 2.2);
+  renderer.render(scene, camera);
+});
+
+try {
+  const snap = await getDocs(query(collection(db, "products"), orderBy("name")));
+  P = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.tiers?.length);
+  P.forEach(p => p.tiers.sort((a, b) => a.min - b.min));
+  const cats = [...new Set(P.map(p => p.category || "Other"))];
+  cats.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "alt"; b.textContent = c; b.onclick = () => build(c); $("top").append(b);
+  });
+  readCart();
+  if (cats.length) { build(cats[0]); $("note").hidden = true; }
+  else $("note").textContent = "No products on the shelves yet.";
+} catch (e) {
+  $("note").textContent = "We could not load products. Check your connection, then reload.";
+}
+</script>
+</body>
+</html>
