@@ -193,7 +193,7 @@ function shelving(list, columns, x, z, ax, az, turn) {
   });
   [...new Set(stock)].forEach(p => {
     const first = stock.indexOf(p), count = stock.lastIndexOf(p) - first + 1, mid = (first + count / 2) * .5;
-    LEVELS.forEach(y => tag(p, x + ax * mid + Math.sin(turn) * .25, y, z + az * mid + Math.cos(turn) * .25, turn, count * .5));
+    LEVELS.forEach(y => tag(p, x + ax * mid + Math.sin(turn) * .33, y, z + az * mid + Math.cos(turn) * .33, turn, count * .5)); // .33 clears the shelf edge
   });
 }
 function build() {
@@ -208,7 +208,10 @@ function build() {
     const list = lists[Math.min(r, cats.length - 1)];
     LEVELS.forEach((y, level) => {
       box(scene, wood, 1.1, .06, length, x, y, z);
-      [-.25, .25].forEach(dx => product(list[level % list.length], x + dx, y + .26, -2.8, 0));
+      const p = list[level % list.length];
+      box(scene, wood, 1.1, .06, .5, x, y, -2.77);
+      [-.25, .25].forEach(dx => product(p, x + dx, y + .26, -2.79, 0));
+      tag(p, x, y, -2.5, 0, 1);
     });
   }
   lists.forEach((list, a) => {
