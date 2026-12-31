@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#fbfaf6;color:#16221a;font:15px system-ui,sans-serif}
-canvas{display:block;touch-action:none}
+canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 button,a.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 14px;background:#087A32;color:#fff;text-decoration:none;text-align:center;cursor:pointer}
 button:disabled{opacity:.5}
 .alt{background:#edf6e7;color:#064B29}
@@ -28,7 +28,7 @@ button:disabled{opacity:.5}
 <body>
 <nav id="top"><a class="btn alt" href="index.html">Normal shop</a></nav>
 <p id="note">Opening the store…</p>
-<div id="bar"><button id="go">Hold to walk</button><button id="cartBtn">Cart (0)</button></div>
+<div id="bar"><span></span><button id="cartBtn">Cart (0)</button></div>
 <div id="veil" hidden><div id="sheet"></div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -42,7 +42,7 @@ import { collection, getDocs, orderBy, query } from "https://www.gstatic.com/fir
 const $ = id => document.getElementById(id);
 const nf = x => "₦" + Number(x).toLocaleString("en-NG");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-let P = [], cart = {}, cat = "";
+let P = [], cart = {};
 const find = id => P.find(p => p.id === id);
 
 // Same pricing rules as index.html
@@ -62,7 +62,7 @@ const small = u => u.includes("ik.imagekit.io") && !u.includes("?") ? u + "?tr=w
 /* ---------- The room ---------- */
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#f3efe2");
-scene.fog = new THREE.Fog("#f3efe2", 10, 28);
+scene.fog = new THREE.Fog("#f3efe2", 12, 34);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 60);
 camera.position.set(0, 1.55, 1);
 camera.rotation.order = "YXZ";
@@ -125,61 +125,83 @@ function branded(p) {
 
 /* ---------- 3D models stand on the shelf in place of the box, loaded one at a time when you get near ---------- */
 const gltf = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/"));
-let waiting = [], busy = false;
+let waiting = [], busy = false, photos = [];
+const near = (o, d) => Math.hypot(o.position.x - camera.position.x, o.position.z - camera.position.z) < d;
 function loadNearby() {
+  photos = photos.filter(f => {
+    if (!near(f.box, 9)) return true;
+    if (!f.face.asked) {
+      f.face.asked = true;
+      loader.load(small(f.url), t => { t.colorSpace = THREE.SRGBColorSpace; f.face.map.dispose(); f.face.map = t; f.face.needsUpdate = true; });
+    }
+    return false;
+  });
   if (busy) return;
-  const i = waiting.findIndex(w => Math.abs(w.box.position.z - camera.position.z) < 5);
+  const i = waiting.findIndex(w => near(w.box, 6));
   if (i < 0) return;
-  const { box: holder, url } = waiting.splice(i, 1)[0], home = holder.parent;
+  const { box: holder, url } = waiting.splice(i, 1)[0];
   busy = true;
   gltf.load(url, g => {
     busy = false;
-    if (holder.parent !== aisle || home !== aisle) return;
     const model = g.scene, stand = new THREE.Group();
     model.traverse(o => { if (o.material) o.material.metalness = 0; });
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3()), mid = bounds.getCenter(new THREE.Vector3());
-    const fit = Math.min(.55 / size.x, .5 / size.y, .55 / size.z);
     model.position.set(-mid.x, -bounds.min.y, -mid.z);
-    stand.add(model); stand.scale.setScalar(fit);
-    stand.rotation.y = -Math.sign(holder.position.x) * Math.PI / 2;
+    stand.add(model); stand.scale.setScalar(Math.min(.55 / size.x, .5 / size.y, .55 / size.z));
+    stand.rotation.y = holder.userData.turn;
     stand.position.set(holder.position.x, holder.position.y - .225, holder.position.z);
-    home.add(stand);
-    holder.material.visible = false; // the box stays as the tap target
+    scene.add(stand);
+    holder.material = hidden; // the box stays as the tap target
   }, undefined, () => { busy = false; }); // if a file fails, the box stays
 }
 
-/* ---------- One aisle per category ---------- */
-let aisle = new THREE.Group(), items = [], length = 10;
+/* ---------- One connected store: parallel aisles joined by a front and a back walkway ---------- */
+const GAP = 4.2; // distance between aisle centres
+const hidden = new THREE.MeshBasicMaterial({ visible: false });
 const loader = new THREE.TextureLoader();
-function build(name) {
-  cat = name;
-  aisle.traverse(o => { if (o.geometry && o.geometry !== cube) o.geometry.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
-  scene.remove(aisle); aisle = new THREE.Group(); scene.add(aisle); items = []; waiting = [];
-  const list = P.filter(p => (p.category || "Other") === name);
-  const slots = Math.ceil(list.length / 6); // 2 sides x 3 shelves
-  length = Math.max(8, slots * .8 + 4);
-  box(aisle, paint("#d9b98a"), 4.4, .1, length + 4, 0, -.05, -length / 2);
-  const wood = paint("#7a5232");
-  [-1, 1].forEach(s => [.35, .95, 1.55].forEach(y => box(aisle, wood, .6, .06, length, s * 1.75, y, -length / 2)));
-  list.forEach((p, i) => {
-    const side = i % 2 ? 1 : -1, level = [1, 2, 0][Math.floor(i / 2) % 3], z = -2 - Math.floor(i / 6) * .8;
-    const front = new THREE.MeshBasicMaterial({ map: branded(p) });
-    const m = box(aisle, front, .45, .45, .55, side * 1.7, .61 + level * .6, z);
-    m.userData.id = p.id; items.push(m);
-    if (p.modelUrl) waiting.push({ box: m, url: p.modelUrl });
-    const url = imgs(p)[0];
-    if (url) loader.load(small(url), t => {
-      if (m.parent !== aisle) return t.dispose();
-      t.colorSpace = THREE.SRGBColorSpace; front.map.dispose(); front.map = t; front.needsUpdate = true;
+let items = [], length = 8, cats = [];
+const faces = new Map();
+function product(p, x, y, z, turn) {
+  if (!faces.has(p.id)) faces.set(p.id, new THREE.MeshBasicMaterial({ map: branded(p) }));
+  const face = faces.get(p.id), m = box(scene, face, .45, .45, .45, x, y, z);
+  m.userData = { id: p.id, turn }; items.push(m);
+  const url = imgs(p)[0];
+  if (url) photos.push({ box: m, face, url });
+  return m;
+}
+function sign(text, x, z, turn) {
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .5), new THREE.MeshBasicMaterial({ map: label(text, "#064B29", 480, 100) }));
+  s.position.set(x, 2.5, z); s.rotation.y = turn; scene.add(s);
+}
+function build() {
+  const lists = cats.map(c => P.filter(p => (p.category || "Other") === c));
+  length = Math.max(8, Math.ceil(Math.max(...lists.map(l => l.length)) / 6) * .8);
+  const wide = cats.length * GAP, deep = length + 11, wood = paint("#7a5232");
+  box(scene, paint("#d9b98a"), wide + 1, .1, deep, (wide - GAP) / 2, -.05, 2.5 - deep / 2);
+  // shelf rows between aisles, with a display at the front of each
+  for (let r = 0; r <= cats.length; r++) {
+    const x = r * GAP - GAP / 2, z = -3 - length / 2;
+    items.push(box(scene, wood, .08, 1.9, length, x, .95, z)); // also stops taps reaching the other side
+    const list = lists[Math.min(r, cats.length - 1)];
+    [.35, .95, 1.55].forEach((y, level) => {
+      box(scene, wood, 1.1, .06, length, x, y, z);
+      [-.27, .27].forEach((dx, k) => { const p = list[(level * 2 + k) % list.length]; product(p, x + dx, y + .26, -2.8, 0); });
     });
-    const tag = new THREE.Mesh(new THREE.PlaneGeometry(.5, .11), new THREE.MeshBasicMaterial({ map: label(nf(p.tiers[0].price), "#F15A24", 160, 36) }));
-    tag.position.set(side * 1.44, .35 + level * .6, z); tag.rotation.y = -side * Math.PI / 2; aisle.add(tag);
+  }
+  lists.forEach((list, a) => {
+    const cx = a * GAP, slots = Math.ceil(list.length / 6), step = length / slots;
+    list.forEach((p, i) => {
+      const side = i % 2 ? 1 : -1, level = [1, 2, 0][Math.floor(i / 2) % 3];
+      const y = .35 + level * .6, z = -3 - step * (Math.floor(i / 6) + .5);
+      const m = product(p, cx + side * 1.78, y + .26, z, -side * Math.PI / 2);
+      if (p.modelUrl) waiting.push({ box: m, url: p.modelUrl });
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(.5, .11), new THREE.MeshBasicMaterial({ map: label(nf(p.tiers[0].price), "#F15A24", 160, 36) }));
+      tag.position.set(cx + side * 1.53, y, z); tag.rotation.y = -side * Math.PI / 2; scene.add(tag);
+    });
+    sign(cats[a], cx, -3, 0);
+    sign(cats[a], cx, -3 - length, Math.PI);
   });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .5), new THREE.MeshBasicMaterial({ map: label(name, "#064B29", 480, 100) }));
-  sign.position.set(0, 2.5, -3); aisle.add(sign);
-  camera.position.set(0, 1.55, 1); camera.rotation.set(-.1, 0, 0);
-  document.querySelectorAll("#top button").forEach(b => b.setAttribute("aria-pressed", b.textContent === name));
 }
 
 /* ---------- The trolley that fills up ---------- */
@@ -261,37 +283,79 @@ $("veil").addEventListener("click", e => {
 });
 $("cartBtn").onclick = () => P.length && cartSheet();
 
-/* ---------- Walking: drag to look and walk, or hold the button ---------- */
-let last = null, moved = 0, held = false;
+/* ---------- Walking: hold the screen to walk, drag to look and steer, tap an item to open it ---------- */
+let down = null, moved = 0, walking = false, walked = false, timer = 0, path = [], endTurn = 0;
 const cv = renderer.domElement, ray = new THREE.Raycaster();
-function walk(step) {
-  const z = camera.position.z, x = camera.position.x;
-  camera.position.x = THREE.MathUtils.clamp(x - Math.sin(camera.rotation.y) * step, -.8, .8);
-  camera.position.z = THREE.MathUtils.clamp(z - Math.cos(camera.rotation.y) * step, -length + 1, 1.5);
+const aisleAt = x => THREE.MathUtils.clamp(Math.round(x / GAP), 0, Math.max(0, cats.length - 1));
+function free(x, z) {
+  if (x < -1.3 || x > (cats.length - 1) * GAP + 1.3 || z > 1.8 || z < -length - 7) return false;
+  if (z > -2.4 || z < -length - 3.6) return true; // front and back walkways
+  return Math.abs(x - aisleAt(x) * GAP) <= 1.3;
 }
-cv.onpointerdown = e => { last = e; moved = 0; cv.setPointerCapture(e.pointerId); };
+function walk(step) {
+  const c = camera.position;
+  const x = c.x - Math.sin(camera.rotation.y) * step, z = c.z - Math.cos(camera.rotation.y) * step;
+  if (free(x, c.z)) c.x = x;
+  if (free(c.x, z)) c.z = z;
+}
+function driveTo(a) {
+  const c = camera.position, front = -1, back = -length - 5;
+  const inAisle = c.z <= -2.4 && c.z >= -length - 3.6;
+  const way = Math.abs(c.z - front) < Math.abs(c.z - back) ? front : back;
+  const from = inAisle ? aisleAt(c.x) * GAP : c.x, to = a * GAP;
+  const end = way === front ? -4.5 : -length - 1.5;
+  path = inAisle && aisleAt(c.x) === a ? [[to, c.z], [to, end]] : [[from, c.z], [from, way], [to, way], [to, end]];
+  endTurn = way === front ? 0 : Math.PI;
+}
+function turnTo(angle, dt) {
+  const d = Math.atan2(Math.sin(angle - camera.rotation.y), Math.cos(angle - camera.rotation.y));
+  camera.rotation.y += d * Math.min(1, dt * 9);
+}
+function drive(dt) {
+  const c = camera.position, [x, z] = path[0];
+  const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), step = dt * 10;
+  if (d <= step) { c.x = x; c.z = z; path.shift(); if (!path.length) camera.rotation.y = endTurn; return; }
+  c.x += dx / d * step; c.z += dz / d * step;
+  turnTo(Math.atan2(-dx, -dz), dt);
+}
+const arm = () => { clearTimeout(timer); timer = setTimeout(() => { walking = walked = true; }, 280); };
+function lift() { clearTimeout(timer); down = null; walking = false; }
+cv.oncontextmenu = e => e.preventDefault();
+cv.onpointerdown = e => {
+  if (down) return;
+  down = e; moved = 0; walked = false; path = [];
+  cv.setPointerCapture(e.pointerId); arm();
+};
 cv.onpointermove = e => {
-  if (!last) return;
-  const dx = e.clientX - last.clientX, dy = e.clientY - last.clientY;
-  moved += Math.abs(dx) + Math.abs(dy); last = e;
-  camera.rotation.y += dx * .005;
-  walk(dy * .012);
+  if (!down || e.pointerId !== down.pointerId) return;
+  const dx = e.clientX - down.clientX, dy = e.clientY - down.clientY;
+  down = e; moved += Math.abs(dx) + Math.abs(dy);
+  camera.rotation.y += dx * .006;
+  camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dy * .003, -.6, .4);
+  if (!walking && Math.abs(dx) + Math.abs(dy) > 4) arm();
 };
 cv.onpointerup = e => {
-  last = null;
-  if (moved > 10) return;
+  if (!down || e.pointerId !== down.pointerId) return;
+  const tap = !walked && moved <= 10;
+  lift();
+  if (!tap) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   const hit = ray.intersectObjects(items)[0];
-  if (hit) productSheet(hit.object.userData.id);
+  if (hit?.object.userData.id && hit.distance < 7) productSheet(hit.object.userData.id);
 };
-cv.onpointercancel = () => { last = null; };
-$("go").onpointerdown = e => { held = true; $("go").setPointerCapture(e.pointerId); };
-$("go").onpointerup = $("go").onpointercancel = () => { held = false; };
+cv.onpointercancel = lift;
 
 const clock = new THREE.Clock();
+let lit = -1;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
-  if (held) walk(dt * 2.2);
+  if (path.length) drive(dt);
+  else if (walking) walk(dt * 2.4);
+  const a = aisleAt(camera.position.x);
+  if (a !== lit && cats.length) {
+    lit = a;
+    document.querySelectorAll("#top button").forEach((b, i) => b.setAttribute("aria-pressed", i === a));
+  }
   loadNearby();
   renderer.render(scene, camera);
 });
@@ -300,13 +364,17 @@ try {
   const snap = await getDocs(query(collection(db, "products"), orderBy("name")));
   P = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.tiers?.length);
   P.forEach(p => p.tiers.sort((a, b) => a.min - b.min));
-  const cats = [...new Set(P.map(p => p.category || "Other"))];
-  cats.forEach(c => {
+  cats = [...new Set(P.map(p => p.category || "Other"))];
+  cats.forEach((c, i) => {
     const b = document.createElement("button");
-    b.className = "alt"; b.textContent = c; b.onclick = () => build(c); $("top").append(b);
+    b.className = "alt"; b.textContent = c; b.onclick = () => driveTo(i); $("top").append(b);
   });
   readCart();
-  if (cats.length) { build(cats[0]); $("note").hidden = true; }
+  if (cats.length) {
+    build(); camera.position.set(0, 1.55, 1.2); camera.rotation.x = -.1;
+    $("note").textContent = "Hold to walk. Drag to look around.";
+    setTimeout(() => { $("note").hidden = true; }, 4000);
+  }
   else $("note").textContent = "No products on the shelves yet.";
 } catch (e) {
   $("note").textContent = "We could not load products. Check your connection, then reload.";
