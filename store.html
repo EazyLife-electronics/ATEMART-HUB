@@ -18,9 +18,9 @@ button:disabled{opacity:.5}
 #bar button{pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:none}
 #note{position:fixed;top:45%;left:20px;right:20px;text-align:center;pointer-events:none}
 #veil{position:fixed;inset:0;display:flex;align-items:flex-end;background:#06210f66;backdrop-filter:blur(8px)}
-#veil[hidden]{display:none}
+#veil[hidden],#sheet[hidden]{display:none}
+#shop{position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden}
 #sheet{width:100%;max-width:520px;max-height:85%;overflow:auto;margin:auto auto 0;background:#fff;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:10px}
-#sheet img{width:100%;height:34vh;object-fit:contain}
 #sheet h2,#sheet p{margin:0}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
@@ -40,7 +40,7 @@ import { collection, getDocs, orderBy, query } from "https://www.gstatic.com/fir
 const $ = id => document.getElementById(id);
 const nf = x => "₦" + Number(x).toLocaleString("en-NG");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-let P = [], cart = {}, openId = null, cat = "";
+let P = [], cart = {}, cat = "";
 const find = id => P.find(p => p.id === id);
 
 // Same pricing rules as index.html
@@ -154,31 +154,47 @@ function readCart() {
   if (P.length) Object.keys(cart).forEach(id => { if (!find(id)) delete cart[id]; });
   fillTrolley();
 }
-function setQty(id, q) {
-  if (q > 0) cart[id] = q; else delete cart[id];
-  try {
-    localStorage.setItem("atemart-cart", JSON.stringify(cart));
-    const unsel = JSON.parse(localStorage.getItem("atemart-unsel")) || [];
-    localStorage.setItem("atemart-unsel", JSON.stringify(unsel.filter(x => x !== id)));
-  } catch (e) {}
-  fillTrolley();
-}
 addEventListener("storage", readCart);
 addEventListener("pageshow", readCart);
 
 /* ---------- Product and cart sheets ---------- */
-function show(html) { $("sheet").innerHTML = html; $("veil").hidden = false; }
+function show(html) { $("sheet").hidden = false; $("sheet").innerHTML = html; $("veil").hidden = false; }
+// The product view is the real one from index.html (photos, 360, 3D, prices, add to cart), shown over the store.
+let frame = null, ready = false, wanted = "";
+function hideProduct() { frame.style.visibility = "hidden"; $("veil").hidden = true; readCart(); }
 function productSheet(id) {
-  const p = find(id), q = cart[id] || 0, u = imgs(p)[0]; openId = id;
-  show(`${u ? `<img src="${esc(u)}" alt="">` : ""}<h2>${esc(p.name)}</h2>
-  <p>${p.tiers.map(t => `${t.min}+ : ${nf(t.price)} per ${esc(p.unit)}`).join("<br>")}</p>
-  <a class="btn alt" href="index.html#p/${encodeURIComponent(id)}">Full details, 360 and 3D</a>
-  <div class="row"><button class="alt" data-q="${q - 1}" ${q ? "" : "disabled"}>Remove one</button><strong>${q} in cart</strong>
-  <button data-q="${q + 1}" ${p.inStock === false ? "disabled" : ""}>${p.inStock === false ? "Out of stock" : "Add one"}</button></div>
-  <button class="alt" data-close="1">Keep shopping</button>`);
+  wanted = "p/" + encodeURIComponent(id);
+  show(`<p>Opening ${esc(find(id).name)}…</p><button class="alt" data-close="1">Keep shopping</button>`);
+  if (frame) { if (ready) frame.contentWindow.location.hash = wanted; return; }
+  frame = document.createElement("iframe");
+  frame.id = "shop"; frame.title = "Product details";
+  frame.onload = () => {
+    const win = frame.contentWindow, doc = frame.contentDocument;
+    const style = doc.createElement("style");
+    style.textContent = ":root{color-scheme:normal}html,body{background:transparent!important}body>:not(dialog){display:none!important}dialog::backdrop{background:transparent}";
+    doc.head.append(style);
+    let was = false;
+    const check = () => {
+      const open = !!doc.querySelector("dialog[open]");
+      if (open) { frame.style.visibility = "visible"; $("veil").hidden = false; $("sheet").hidden = true; }
+      else if (was) hideProduct();
+      was = open;
+    };
+    new win.MutationObserver(check).observe(doc.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    // "View cart" inside the product view opens the store's cart instead
+    win.addEventListener("click", e => {
+      if (!e.target.closest("[data-vc]")) return;
+      e.stopPropagation();
+      doc.querySelectorAll("dialog[open]").forEach(d => d.close());
+      setTimeout(() => { readCart(); cartSheet(); }, 100);
+    }, true);
+    ready = true; check();
+    if (win.location.hash !== "#" + wanted) win.location.hash = wanted;
+  };
+  frame.src = "index.html#" + wanted;
+  document.body.append(frame);
 }
 function cartSheet() {
-  openId = null;
   const ids = Object.keys(cart);
   show(`<h2>Your cart</h2>${ids.map(id => `<div class="row"><span>${cart[id]} × ${esc(find(id)?.name)}</span><button class="alt" data-open="${esc(id)}">${find(id) ? nf(lineTotal(find(id), cart[id])) : ""} Change</button></div>`).join("") || "<p>Your trolley is empty. Tap an item on a shelf to add it.</p>"}
   ${ids.length ? `<p><strong>Total ${nf(ids.reduce((t, id) => t + (find(id) ? lineTotal(find(id), cart[id]) : 0), 0))}</strong></p><a class="btn" href="index.html">Check out in the normal shop</a>` : ""}
@@ -187,7 +203,6 @@ function cartSheet() {
 $("veil").addEventListener("click", e => {
   const d = e.target.dataset;
   if (e.target === $("veil") || d.close) $("veil").hidden = true;
-  else if (d.q !== undefined) { setQty(openId, Number(d.q)); productSheet(openId); }
   else if (d.open && find(d.open)) productSheet(d.open);
 });
 $("cartBtn").onclick = () => P.length && cartSheet();
