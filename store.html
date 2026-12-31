@@ -26,7 +26,7 @@ button:disabled{opacity:.5}
 </style>
 </head>
 <body>
-<nav id="top"><a class="btn alt" href="index.html">Normal shop</a></nav>
+<nav id="top"><img src="logo.svg" alt="ÀTẸMART HUB" style="height:38px;padding:3px 5px;background:#fff;border-radius:8px"><a class="btn alt" href="index.html">Normal shop</a></nav>
 <p id="note">Opening the store…</p>
 <div id="bar"><span></span><button id="cartBtn">Cart (0)</button></div>
 <div id="veil" hidden><div id="sheet"></div></div>
@@ -61,8 +61,8 @@ const small = u => u.includes("ik.imagekit.io") && !u.includes("?") ? u + "?tr=w
 
 /* ---------- The room ---------- */
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#f3efe2");
-scene.fog = new THREE.Fog("#f3efe2", 12, 34);
+scene.background = new THREE.Color("#eef3e8");
+scene.fog = new THREE.Fog("#eef3e8", 12, 34);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 60);
 camera.position.set(0, 1.55, 1);
 camera.rotation.order = "YXZ";
@@ -173,6 +173,29 @@ function product(p, x, y, z, turn) {
   if (p.modelUrl) waiting.push({ box: m, url: p.modelUrl });
   return m;
 }
+// Brand pieces
+function banner(x, z, turn) {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 180;
+  const g = c.getContext("2d");
+  g.fillStyle = "#087A32"; g.fillRect(0, 0, 1024, 180);
+  g.fillStyle = "#F15A24"; g.fillRect(0, 156, 1024, 24);
+  g.fillStyle = "#fff"; g.fillRect(24, 14, 140, 132);
+  if (logo.naturalWidth) g.drawImage(logo, 32, 16, 124, 128);
+  g.textBaseline = "middle"; g.font = "bold 82px system-ui"; g.fillText("ÀTẸMART HUB", 196, 66, 800);
+  g.font = "34px system-ui"; g.fillText("Wholesale groceries, Molete, Ibadan", 198, 128, 800);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(GAP - .2, (GAP - .2) * 180 / 1024), new THREE.MeshBasicMaterial({ map }));
+  m.position.set(x, 2.5, z); m.rotation.y = turn; scene.add(m);
+}
+function tiles(w, d) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = "#cfd6c8"; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = "#f4f2ea"; g.fillRect(1, 1, 62, 62);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(w / .8, d / .8);
+  return new THREE.MeshLambertMaterial({ map });
+}
 function sign(text, x, z, turn) {
   const s = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .5), new THREE.MeshBasicMaterial({ map: label(text, "#064B29", 480, 100) }));
   s.position.set(x, 2.5, z); s.rotation.y = turn; scene.add(s);
@@ -199,8 +222,8 @@ function shelving(list, columns, x, z, ax, az, turn) {
 function build() {
   const lists = cats.map(c => P.filter(p => (p.category || "Other") === c));
   length = Math.max(8, Math.ceil(Math.max(...lists.map(l => l.length)) / 2));
-  const wide = cats.length * GAP, deep = length + 12, wood = paint("#7a5232");
-  box(scene, paint("#d9b98a"), wide + 1, .1, deep, (wide - GAP) / 2, -.05, 3.5 - deep / 2);
+  const wide = cats.length * GAP, deep = length + 12, wood = paint("#064B29"), orange = paint("#F15A24");
+  box(scene, tiles(wide + 1, deep), wide + 1, .1, deep, (wide - GAP) / 2, -.05, 3.5 - deep / 2);
   // shelf rows between aisles, with a display at the front of each
   for (let r = 0; r <= cats.length; r++) {
     const x = r * GAP - GAP / 2, z = -3 - length / 2;
@@ -226,6 +249,9 @@ function build() {
       items.push(box(scene, wood, GAP, 1.9, .08, cx, .95, z - (turn ? -.32 : .32)));
       shelving(list, 8, start, z, 1, 0, turn);
     });
+    [-1.4, 1.4].forEach(dx => box(scene, orange, .06, .01, length, cx + dx, .005, -3 - length / 2)); // aisle guide lines
+    banner(cx, -length - 7.55, 0);
+    banner(cx, 2.95, Math.PI);
     sign(cats[a], cx, -3, 0);
     sign(cats[a], cx, -3 - length, Math.PI);
   });
@@ -239,6 +265,10 @@ box(trolley, metal, .62, .02, .45, 0, 0, 0);
 [-.31, .31].forEach(x => box(trolley, metal, .02, .2, .45, x, .1, 0));
 [-.225, .225].forEach(z => box(trolley, metal, .62, .2, .02, 0, .1, z));
 const load = new THREE.Group(); trolley.add(load);
+box(trolley, paint("#F15A24"), .7, .04, .04, 0, .22, .25); // handle
+const badgeMap = new THREE.Texture(logo); badgeMap.colorSpace = THREE.SRGBColorSpace; badgeMap.needsUpdate = true;
+const badge = new THREE.Mesh(new THREE.PlaneGeometry(.15, .155), new THREE.MeshBasicMaterial({ map: badgeMap, transparent: true }));
+badge.position.set(0, .1, .237); trolley.add(badge);
 const colours = ["#F15A24", "#9AD83C", "#e8c547", "#3b82c4", "#b4465a"].map(paint);
 function fillTrolley() {
   load.clear();
