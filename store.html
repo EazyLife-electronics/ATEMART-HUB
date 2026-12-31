@@ -68,6 +68,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color("#eef3e8");
 scene.fog = new THREE.Fog("#eef3e8", 12, 34);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 60);
+const widen = () => { camera.fov = innerWidth < innerHeight ? 92 : 72; camera.updateProjectionMatrix(); }; // upright phones need a taller angle to see more sideways
+widen();
 camera.position.set(0, 1.55, 1);
 camera.rotation.order = "YXZ";
 const sun = new THREE.DirectionalLight("#ffffff", 1); sun.position.set(1, 3, 2);
@@ -77,7 +79,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / innerHeight; widen();
   renderer.setSize(innerWidth, innerHeight);
 });
 
@@ -307,7 +309,7 @@ function entrance() {
 // Hands shown outside, before you pick up a trolley
 const hands = new THREE.Group(); camera.add(hands);
 const arms = [-1, 1].map(side => {
-  const a = new THREE.Group(); a.position.set(side * .27, -.42, -.7); a.rotation.set(.45, side * .15, 0); hands.add(a);
+  const a = new THREE.Group(); a.position.set(side * .3, -.53, -.7); a.rotation.set(.45, side * .15, 0); hands.add(a);
   box(a, paint("#054d08"), .1, .1, .34, 0, 0, .2); box(a, paint("#7a4c30"), .09, .06, .14, 0, 0, -.04);
   box(a, paint("#7a4c30"), .03, .04, .09, -side * .06, 0, -.01);
   return a;
@@ -337,7 +339,7 @@ function door(dt) {
   // trolley inside, swinging hands outside
   trolley.visible = inside; hands.visible = !inside; $("cartBtn").hidden = !inside;
   const gone = Math.hypot(c.x - lastX, c.z - lastZ); lastX = c.x; lastZ = c.z; stride += gone * 4;
-  arms.forEach((a, i) => { a.position.z = -.7 + Math.sin(stride + i * Math.PI) * .09; a.position.y = -.42 + Math.abs(Math.sin(stride)) * .02; });
+  arms.forEach((a, i) => { a.position.z = -.7 + Math.sin(stride + i * Math.PI) * .09; a.position.y = -.53 + Math.abs(Math.sin(stride)) * .02; });
   // what security says depends on where you are
   if (inside && c.z < -2) shopped = true;
   const n = Object.values(cart).reduce((t, q) => t + q, 0);
@@ -352,7 +354,7 @@ function door(dt) {
 
 /* ---------- The trolley that fills up ---------- */
 const trolley = new THREE.Group();
-trolley.position.set(0, -.62, -1); camera.add(trolley);
+trolley.position.set(0, -.74, -1); camera.add(trolley);
 const metal = paint("#444a50");
 box(trolley, metal, .62, .02, .45, 0, 0, 0);
 [-.31, .31].forEach(x => box(trolley, metal, .02, .2, .45, x, .1, 0));
