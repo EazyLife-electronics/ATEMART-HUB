@@ -486,7 +486,7 @@ cv.onpointermove = e => {
   down = e; moved += Math.abs(dx) + Math.abs(dy);
   // Looking: you drag the room. Walking: you steer the trolley, so swipe left to turn left
   camera.rotation.y += dx * (walking ? -.006 : .006);
-  camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dy * .003, -.6, .4);
+  if (!walking) camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dy * .003, -.6, .4); // walking steers sideways only
   // Panning first means this touch only looks around; it can never start walking until you lift and press again
   if (!walking && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) { clearTimeout(timer); moved = Math.max(moved, 11); }
 };
@@ -643,6 +643,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
   if (path.length) drive(dt);
   else if (walking) walk(dt * 2.4);
+  if (walking || path.length) camera.rotation.x += (-.1 - camera.rotation.x) * Math.min(1, dt * 8); // hold eye level while moving
   const a = aisleAt(camera.position.x);
   if (a !== lit && cats.length) {
     lit = a;
