@@ -330,7 +330,8 @@ cv.onpointermove = e => {
   if (!down || e.pointerId !== down.pointerId) return;
   const dx = e.clientX - down.clientX, dy = e.clientY - down.clientY;
   down = e; moved += Math.abs(dx) + Math.abs(dy);
-  camera.rotation.y += dx * .006;
+  // Looking: you drag the room. Walking: you steer the trolley, so swipe left to turn left
+  camera.rotation.y += dx * (walking ? -.006 : .006);
   camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dy * .003, -.6, .4);
   // Panning first means this touch only looks around; it can never start walking until you lift and press again
   if (!walking && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) { clearTimeout(timer); moved = Math.max(moved, 11); }
