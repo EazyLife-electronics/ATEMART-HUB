@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Walk the store | ÀTẸMART HUB</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#fbfaf6;color:#16221a;font:15px system-ui,sans-serif}
+canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button,a.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 14px;background:#067e03;color:#fff;text-decoration:none;text-align:center;cursor:pointer}
+button:disabled{opacity:.5}
+.alt{background:#edf6e7;color:#054d08}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;display:flex;gap:6px;overflow-x:auto;background:#054d08}
+#top>*{flex:none;padding:8px 12px}
+#top [aria-pressed=true]{background:#fb4801;color:#fff}
+#bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#bar button{pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:none}
+#say{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));background:#fff;border:3px solid #067e03;border-radius:14px;padding:12px;display:grid;gap:8px;box-shadow:0 6px 20px #0004}
+#say[hidden],#cartBtn[hidden]{display:none}
+#guide{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;background:#fff;border:3px solid #fb4801;border-radius:14px;padding:8px 10px}
+#guide[hidden]{display:none}
+#guide span{flex:1}
+#point{font-size:28px;color:#fb4801}
+#q{font:inherit;padding:12px;border:2px solid #067e03;border-radius:10px;width:100%}
+#note{position:fixed;top:45%;left:20px;right:20px;text-align:center;pointer-events:none}
+#veil{position:fixed;inset:0;display:flex;align-items:flex-end;background:#06210f66;backdrop-filter:blur(8px)}
+#veil[hidden],#sheet[hidden]{display:none}
+#shop{position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden}
+#sheet{width:100%;max-width:520px;max-height:85%;overflow:auto;margin:auto auto 0;background:#fff;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:10px}
+#sheet h2,#sheet p{margin:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<nav id="top"><img src="atemat-brand-kit/logo.svg" alt="ÀTẸMART HUB" style="height:38px;padding:3px 5px;background:#fff;border-radius:8px"><button id="find">🔍 Search</button><a class="btn alt" href="index.html">Normal shop</a></nav>
+<div id="say" hidden></div>
+<div id="guide" hidden><b id="point">⬆</b><span id="way"></span><button class="alt" id="stop">Stop</button></div>
+<p id="note">Opening the store…</p>
+<div id="bar"><span></span><button id="cartBtn">Cart (0)</button></div>
+<div id="veil" hidden><div id="sheet"></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { db } from "./auth.js?v=20261220c";
+import { buildProductIndex, searchProducts } from "./search.js?v=20261220s";
+import { resolveTheme, effectiveEvent } from "./theme.js?v=20261227c";
+import { collection, getDocs, getDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const nf = x => "₦" + Number(x).toLocaleString("en-NG");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+let P = [], cart = {};
+const find = id => P.find(p => p.id === id);
+
+// Same pricing rules as index.html
+const unit = (p, q) => p.tiers.reduce((u, t) => q >= t.min ? t.price : u, p.tiers[0].price);
+function lineTotal(p, q) {
+  if (p.pricingMode !== "pack" || p.tiers.length < 2) return q * unit(p, q);
+  let r = q, sum = 0;
+  for (let i = p.tiers.length - 1; i > 0; i--) {
+    const t = p.tiers[i], n = Math.floor(r / t.min) * t.min;
+    sum += n * t.price; r -= n;
+  }
+  return Math.round((sum + r * p.tiers[0].price) * 100) / 100;
+}
+const imgs = p => p.images?.length ? p.images : (p.imageUrl ? [p.imageUrl] : []);
+const small = u => u.includes("ik.imagekit.io") && !u.includes("?") ? u + "?tr=w-256" : u;
+
+/* ---------- The room ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#eef3e8");
+scene.fog = new THREE.Fog("#eef3e8", 12, 34);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 60);
+const widen = () => { camera.fov = innerWidth < innerHeight ? 92 : 72; camera.updateProjectionMatrix(); }; // upright phones need a taller angle to see more sideways
+widen();
+camera.position.set(0, 1.55, 1);
+camera.rotation.order = "YXZ";
+const sun = new THREE.DirectionalLight("#ffffff", 1); sun.position.set(1, 3, 2);
+scene.add(camera, sun, new THREE.HemisphereLight("#ffffff", "#8a7a60", 2.2));
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; widen();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const paint = c => new THREE.MeshLambertMaterial({ color: c });
+function box(parent, material, w, h, d, x, y, z) {
+  const m = new THREE.Mesh(cube, material);
+  m.scale.set(w, h, d); m.position.set(x, y, z); parent.add(m);
+  return m;
+}
+function label(text, bg, w = 256, h = 256) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 30px system-ui";
+  const lines = [""];
+  String(text).split(" ").forEach(word => {
+    const i = lines.length - 1, next = (lines[i] + " " + word).trim();
+    if (g.measureText(next).width > w - 20 && lines[i]) lines.push(word); else lines[i] = next;
+  });
+  lines.forEach((l, i) => g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 36, w - 12));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* ---------- Box fronts: emoji if the product has one, otherwise the ÀtẹMart logo, always with the name ---------- */
+const logo = new Image();
+await new Promise(done => { logo.onload = logo.onerror = done; logo.src = "atemat-brand-kit/logo.svg"; });
+const lockup = new Image(); // official logo with the ÀtẹMart HUB wordmark
+await new Promise(done => { lockup.onload = lockup.onerror = done; lockup.src = "atemat-brand-kit/atemart-hub-light.svg"; });
+function branded(p) {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fbfaf6"; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = "#fb4801"; g.fillRect(0, 0, 256, 14);
+  g.fillStyle = "#067e03"; g.fillRect(0, 160, 256, 96);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  if (p.emoji) { g.font = "100px system-ui"; g.fillStyle = "#000"; g.fillText(p.emoji, 128, 90); }
+  else if (logo.naturalWidth) g.drawImage(logo, 34, 22, 188, 128);
+  g.fillStyle = "#fff"; g.font = "bold 28px system-ui";
+  const lines = [""];
+  String(p.name).split(" ").forEach(word => {
+    const i = lines.length - 1, next = (lines[i] + " " + word).trim();
+    if (g.measureText(next).width > 236 && lines[i]) lines.push(word); else lines[i] = next;
+  });
+  const shown = lines.slice(0, 3);
+  shown.forEach((l, i) => g.fillText(l, 128, 208 + (i - (shown.length - 1) / 2) * 30, 240));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* ---------- 3D models stand on the shelf in place of the box, loaded one at a time when you get near ---------- */
+const gltf = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/"));
+let waiting = [], busy = false, photos = [];
+const models = new Map();
+const near = (o, d) => Math.hypot(o.position.x - camera.position.x, o.position.z - camera.position.z) < d;
+function loadNearby() {
+  photos = photos.filter(f => {
+    if (!near(f.box, 9)) return true;
+    if (!f.face.asked) {
+      f.face.asked = true;
+      loader.load(small(f.url), t => { t.colorSpace = THREE.SRGBColorSpace; f.face.map.dispose(); f.face.map = t; f.face.needsUpdate = true; });
+    }
+    return false;
+  });
+  if (busy) return;
+  const i = waiting.findIndex(w => near(w.box, 6));
+  if (i < 0) return;
+  const { box: holder, url } = waiting.splice(i, 1)[0];
+  busy = true;
+  if (!models.has(url)) models.set(url, gltf.loadAsync(url));
+  models.get(url).then(g => {
+    busy = false;
+    const model = g.scene.clone(true), stand = new THREE.Group();
+    model.traverse(o => { if (o.material) o.material.metalness = 0; });
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3()), mid = bounds.getCenter(new THREE.Vector3());
+    model.position.set(-mid.x, -bounds.min.y, -mid.z);
+    stand.add(model); stand.scale.setScalar(Math.min(.55 / size.x, .5 / size.y, .55 / size.z));
+    stand.rotation.y = holder.userData.turn;
+    stand.position.set(holder.position.x, holder.position.y - .225, holder.position.z);
+    scene.add(stand);
+    holder.material = hidden; // the box stays as the tap target
+  }, () => { busy = false; }); // if a file fails, the box stays
+}
+
+/* ---------- One connected store: parallel aisles joined by a front and a back walkway ---------- */
+const GAP = 4.2; // distance between aisle centres
+const hidden = new THREE.MeshBasicMaterial({ visible: false });
+const loader = new THREE.TextureLoader();
+let items = [], length = 8, cats = [];
+const faces = new Map();
+function product(p, x, y, z, turn) {
+  if (!faces.has(p.id)) faces.set(p.id, new THREE.MeshBasicMaterial({ map: branded(p) }));
+  const face = faces.get(p.id), m = box(scene, face, .45, .45, .45, x, y, z);
+  m.userData = { id: p.id, turn }; items.push(m);
+  const url = imgs(p)[0];
+  if (url) photos.push({ box: m, face, url });
+  if (p.modelUrl) waiting.push({ box: m, url: p.modelUrl });
+  return m;
+}
+// Brand pieces
+function banner(x, z, turn, low = 1.9) {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 340;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 1024, 340);
+  if (lockup.naturalWidth) g.drawImage(lockup, 134, 14, 756, 216);
+  g.fillStyle = "#054d08"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 34px system-ui";
+  g.fillText("Wholesale trade at 21 Popoyemoja, Molete, Ibadan", 512, 254, 960);
+  // the brand border: orange rule, then up and down triangles on deep green
+  g.fillStyle = "#fb4801"; g.fillRect(0, 278, 1024, 8);
+  g.fillStyle = "#054d08"; g.fillRect(0, 286, 1024, 54);
+  g.strokeStyle = "#8fd400"; g.lineWidth = 4;
+  for (let i = 0; i < 17; i++) {
+    const x0 = i * 62 + 6, up = i % 2 === 0, base = up ? 330 : 296, tip = up ? 296 : 330;
+    g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + 50, base); g.lineTo(x0 + 25, tip); g.closePath(); g.stroke();
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const w = GAP - .2;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 340 / 1024), new THREE.MeshBasicMaterial({ map }));
+  m.position.set(x, low + w * 170 / 1024, z); m.rotation.y = turn; scene.add(m);
+}
+function tiles(w, d) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = "#cfd6c8"; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = "#f4f2ea"; g.fillRect(1, 1, 62, 62);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(w / .8, d / .8);
+  return new THREE.MeshLambertMaterial({ map });
+}
+function sign(text, x, z, turn) {
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .5), new THREE.MeshBasicMaterial({ map: label(text, "#054d08", 480, 100) }));
+  s.position.set(x, 2.5, z); s.rotation.y = turn; scene.add(s);
+}
+// Fill a run of shelf columns: every product gets a share, and its facings always sit together
+const cluster = (list, columns) => Array.from({ length: columns }, (_, i) => list[Math.floor(i * list.length / columns)]);
+const LEVELS = [.35, .95, 1.55];
+function tag(p, x, y, z, turn, width) {
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(.5, width), .11), new THREE.MeshBasicMaterial({ map: label(nf(p.tiers[0].price), "#fb4801", 160, 36) }));
+  t.position.set(x, y, z); t.rotation.y = turn; scene.add(t);
+}
+// One stocked run of shelves. (x, z) is where it starts, (ax, az) is the direction it runs, turn is the way it faces
+function shelving(list, columns, x, z, ax, az, turn) {
+  const stock = cluster(list, columns);
+  stock.forEach((p, i) => {
+    const px = x + ax * (i + .5) * .5, pz = z + az * (i + .5) * .5;
+    LEVELS.forEach(y => product(p, px, y + .26, pz, turn));
+  });
+  [...new Set(stock)].forEach(p => {
+    const first = stock.indexOf(p), count = stock.lastIndexOf(p) - first + 1, mid = (first + count / 2) * .5;
+    LEVELS.forEach(y => tag(p, x + ax * mid + Math.sin(turn) * .33, y, z + az * mid + Math.cos(turn) * .33, turn, count * .5)); // .33 clears the shelf edge
+  });
+}
+function build() {
+  const lists = cats.map(c => P.filter(p => (p.category || "Other") === c));
+  length = Math.max(8, Math.ceil(Math.max(...lists.map(l => l.length)) / 2));
+  const wide = cats.length * GAP, deep = length + 12, wood = paint("#054d08"), orange = paint("#fb4801");
+  box(scene, tiles(wide + 1, deep), wide + 1, .1, deep, (wide - GAP) / 2, -.05, 3.5 - deep / 2);
+  // shelf rows between aisles, with a display at the front of each
+  for (let r = 0; r <= cats.length; r++) {
+    const x = r * GAP - GAP / 2, z = -3 - length / 2;
+    items.push(box(scene, wood, .08, 1.9, length, x, .95, z)); // also stops taps reaching the other side
+    const list = lists[Math.min(r, cats.length - 1)];
+    LEVELS.forEach((y, level) => {
+      box(scene, wood, 1.1, .06, length, x, y, z);
+      const p = list[level % list.length];
+      box(scene, wood, 1.1, .06, .5, x, y, -2.77);
+      [-.25, .25].forEach(dx => product(p, x + dx, y + .26, -2.79, 0));
+      tag(p, x, y, -2.5, 0, 1);
+    });
+  }
+  lists.forEach((list, a) => {
+    const cx = a * GAP, columns = Math.floor(length / .5), half = Math.ceil(list.length / 2);
+    const left = list.slice(0, half), right = list.length > 1 ? list.slice(half) : list;
+    shelving(left, columns, cx - 1.78, -3, 0, -1, Math.PI / 2);
+    shelving(right, columns, cx + 1.78, -3, 0, -1, -Math.PI / 2);
+    // stocked shelving across the two ends of the store
+    (a ? [[-length - 7.6, 0], [3, Math.PI]] : [[-length - 7.6, 0]]).forEach(([z, turn]) => { // the first section’s front is the entrance
+      const start = cx - GAP / 2 + .1;
+      LEVELS.forEach(y => box(scene, wood, GAP, .06, .6, cx, y, z));
+      items.push(box(scene, wood, GAP, 1.9, .08, cx, .95, z - (turn ? -.32 : .32)));
+      shelving(list, 8, start, z, 1, 0, turn);
+    });
+    [-1.4, 1.4].forEach(dx => box(scene, orange, .06, .01, length, cx + dx, .005, -3 - length / 2)); // aisle guide lines
+    banner(cx, -length - 7.55, 0);
+    if (a) banner(cx, 2.95, Math.PI);
+    sign(cats[a], cx, -3, 0);
+    sign(cats[a], cx, -3 - length, Math.PI);
+  });
+}
+
+/* ---------- Entrance, sliding doors and security ---------- */
+const DOOR = 3.2;
+let doors = [], guards = [], opened = 0, shopped = false, saying = "";
+function guard(x, z, facing) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = facing; scene.add(g);
+  const navy = paint("#1d2a44"), skin = paint("#6b4329"), dark = paint("#14171c");
+  [-.13, .13].forEach(dx => box(g, dark, .18, .8, .2, dx, .4, 0));
+  box(g, navy, .52, .66, .28, 0, 1.13, 0);
+  box(g, paint("#fb4801"), .53, .07, .29, 0, .86, 0); // belt
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(.36, .1), new THREE.MeshBasicMaterial({ map: label("SECURITY", "#054d08", 180, 50) }));
+  badge.position.set(0, 1.27, .145); g.add(badge);
+  box(g, skin, .28, .3, .26, 0, 1.62, 0);
+  [-.06, .06].forEach(dx => box(g, dark, .035, .03, .01, dx, 1.65, .132));
+  box(g, navy, .32, .1, .3, 0, 1.81, 0); box(g, navy, .3, .03, .14, 0, 1.77, .18); // cap
+  const arms = [-1, 1].map(side => {
+    const a = new THREE.Group(); a.position.set(side * .33, 1.4, 0); g.add(a);
+    box(a, navy, .13, .55, .15, 0, -.24, 0); box(a, skin, .11, .14, .12, 0, -.57, 0);
+    return a;
+  });
+  return { g, arms, facing };
+}
+function entrance() {
+  const green = paint("#054d08"), glass = new THREE.MeshLambertMaterial({ color: "#bfe3ee", transparent: true, opacity: .45 });
+  box(scene, paint("#9a9a95"), GAP + 3, .1, 5, 0, -.07, DOOR + 2.6); // pavement
+  [-1.65, 1.65].forEach(x => box(scene, green, .9, 2.3, .12, x, 1.15, DOOR));
+  box(scene, green, GAP, 1.4, .1, 0, 3, DOOR);
+  banner(0, DOOR + .07, 0, 2.3); banner(0, DOOR - .07, Math.PI, 2.3);
+  doors = [-1, 1].map(side => {
+    const d = new THREE.Group(); d.position.set(side * .6, 0, DOOR); scene.add(d);
+    box(d, glass, 1.2, 2.3, .04, 0, 1.15, 0); box(d, paint("#fb4801"), .05, .7, .09, -side * .5, 1.15, 0);
+    return { d, side };
+  });
+  guards = [guard(1.55, DOOR + .6, 0), guard(-1.55, 2.1, Math.PI)];
+}
+// Hands shown outside, before you pick up a trolley
+const hands = new THREE.Group(); camera.add(hands);
+const arms = [-1, 1].map(side => {
+  const a = new THREE.Group(); a.position.set(side * .3, -.53, -.7); a.rotation.set(.45, side * .15, 0); hands.add(a);
+  box(a, paint("#054d08"), .1, .1, .34, 0, 0, .2); box(a, paint("#7a4c30"), .09, .06, .14, 0, 0, -.04);
+  box(a, paint("#7a4c30"), .03, .04, .09, -side * .06, 0, -.01);
+  return a;
+});
+
+function say(key, text, buttons = "") {
+  if (key === saying) return;
+  saying = key; $("say").hidden = !key;
+  if (key) $("say").innerHTML = `<strong>Security</strong><span>${text}</span>${buttons}`;
+}
+$("say").onclick = e => {
+  if (e.target.dataset.pay) cartSheet();
+  if (e.target.dataset.pay || e.target.dataset.stay) $("say").hidden = true;
+};
+let stride = 0, lastX = 0, lastZ = 0;
+function door(dt) {
+  if (!doors.length) return;
+  const c = camera.position, inside = c.z < DOOR, byDoor = Math.abs(c.x) < 2.4 && Math.abs(c.z - DOOR) < 2.6;
+  opened = THREE.MathUtils.clamp(opened + (byDoor ? dt : -dt) * 1.8, 0, 1);
+  doors.forEach(({ d, side }) => { d.position.x = side * (.6 + opened * 1.15); });
+  guards.forEach((n, i) => {
+    const close = Math.hypot(c.x - n.g.position.x, c.z - n.g.position.z) < 4;
+    const want = close ? Math.atan2(c.x - n.g.position.x, c.z - n.g.position.z) : n.facing;
+    n.g.rotation.y += Math.atan2(Math.sin(want - n.g.rotation.y), Math.cos(want - n.g.rotation.y)) * Math.min(1, dt * 4);
+    n.arms[i].rotation.z = (i ? 1 : -1) * opened * (byDoor && inside === !!i ? 1.4 : 0); // arm out: opening the door for you
+  });
+  // trolley inside, swinging hands outside
+  trolley.visible = inside; hands.visible = !inside; $("cartBtn").hidden = !inside;
+  const gone = Math.hypot(c.x - lastX, c.z - lastZ); lastX = c.x; lastZ = c.z; stride += gone * 4;
+  arms.forEach((a, i) => { a.position.z = -.7 + Math.sin(stride + i * Math.PI) * .09; a.position.y = -.53 + Math.abs(Math.sin(stride)) * .02; });
+  // what security says depends on where you are
+  if (inside && c.z < -2) shopped = true;
+  const n = Object.values(cart).reduce((t, q) => t + q, 0);
+  if (!inside && c.z < DOOR + 3 && Math.abs(c.x) < 2.6) {
+    if (shopped) say("bye", "Goodbye! Safe journey, and come again.");
+    else say("hi", "Welcome to ÀtẹMart HUB! Come in, I’ve got the door.");
+  } else if (inside && shopped && c.z > .6 && Math.abs(c.x) < 1.6) {
+    if (n) say("pay" + n, `Please check out before you go. You have ${n} item${n > 1 ? "s" : ""} in your trolley.`, '<button data-pay="1">Check out</button><button class="alt" data-stay="1">Not now</button>');
+    else say("thanks", "Thank you for visiting. The door is open for you.");
+  } else say("");
+}
+
+/* ---------- The trolley that fills up ---------- */
+const trolley = new THREE.Group();
+trolley.position.set(0, -.74, -1); camera.add(trolley);
+const metal = paint("#444a50");
+box(trolley, metal, .62, .02, .45, 0, 0, 0);
+[-.31, .31].forEach(x => box(trolley, metal, .02, .2, .45, x, .1, 0));
+[-.225, .225].forEach(z => box(trolley, metal, .62, .2, .02, 0, .1, z));
+const load = new THREE.Group(); trolley.add(load);
+box(trolley, paint("#fb4801"), .7, .04, .04, 0, .22, .25); // handle
+const badgeMap = new THREE.Texture(logo); badgeMap.colorSpace = THREE.SRGBColorSpace; badgeMap.needsUpdate = true;
+const badge = new THREE.Mesh(new THREE.PlaneGeometry(.2, .136), new THREE.MeshBasicMaterial({ map: badgeMap, transparent: true }));
+badge.position.set(0, .1, .238); trolley.add(badge);
+box(trolley, new THREE.MeshBasicMaterial({ color: "#fff" }), .23, .16, .002, 0, .1, .236);
+const colours = ["#fb4801", "#9AD83C", "#e8c547", "#3b82c4", "#b4465a"].map(paint);
+function fillTrolley() {
+  load.clear();
+  const ids = Object.keys(cart);
+  let n = 0;
+  ids.forEach((id, k) => {
+    for (let j = 0; j < Math.min(cart[id], 6) && n < 36; j++, n++)
+      box(load, colours[k % 5], .13, .09, .12, -.21 + (n % 4) * .14, .06 + Math.floor(n / 12) * .095, -.14 + Math.floor(n / 4) % 3 * .14);
+  });
+  $("cartBtn").textContent = `Cart (${ids.length})`;
+}
+
+/* ---------- Cart, shared with index.html ---------- */
+function readCart() {
+  try { cart = JSON.parse(localStorage.getItem("atemart-cart")) || {}; } catch (e) { cart = {}; }
+  if (P.length) Object.keys(cart).forEach(id => { if (!find(id)) delete cart[id]; });
+  fillTrolley();
+}
+addEventListener("storage", readCart);
+addEventListener("pageshow", readCart);
+
+/* ---------- Product and cart sheets ---------- */
+function show(html) { $("sheet").hidden = false; $("sheet").innerHTML = html; $("veil").hidden = false; }
+// The product view is the real one from index.html (photos, 360, 3D, prices, add to cart), shown over the store.
+let frame = null, ready = false, wanted = "";
+function hideProduct() { frame.style.visibility = "hidden"; $("veil").hidden = true; readCart(); }
+function productSheet(id) {
+  wanted = "p/" + encodeURIComponent(id);
+  show(`<p>Opening ${esc(find(id).name)}…</p><button class="alt" data-close="1">Keep shopping</button>`);
+  if (frame) { if (ready) frame.contentWindow.location.hash = wanted; return; }
+  frame = document.createElement("iframe");
+  frame.id = "shop"; frame.title = "Product details";
+  frame.onload = () => {
+    const win = frame.contentWindow, doc = frame.contentDocument;
+    const style = doc.createElement("style");
+    style.textContent = ":root{color-scheme:normal}html,body{background:transparent!important}body>:not(dialog){display:none!important}dialog::backdrop{background:transparent}";
+    doc.head.append(style);
+    let was = false;
+    const check = () => {
+      const open = !!doc.querySelector("dialog[open]");
+      if (open) { frame.style.visibility = "visible"; $("veil").hidden = false; $("sheet").hidden = true; }
+      else if (was) hideProduct();
+      was = open;
+    };
+    new win.MutationObserver(check).observe(doc.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    // "View cart" inside the product view opens the store's cart instead
+    win.addEventListener("click", e => {
+      if (!e.target.closest("[data-vc]")) return;
+      e.stopPropagation();
+      doc.querySelectorAll("dialog[open]").forEach(d => d.close());
+      setTimeout(() => { readCart(); cartSheet(); }, 100);
+    }, true);
+    ready = true; check();
+    if (win.location.hash !== "#" + wanted) win.location.hash = wanted;
+  };
+  frame.src = "index.html#" + wanted;
+  document.body.append(frame);
+}
+function cartSheet() {
+  const ids = Object.keys(cart);
+  show(`<h2>Your cart</h2>${ids.map(id => `<div class="row"><span>${cart[id]} × ${esc(find(id)?.name)}</span><button class="alt" data-open="${esc(id)}">${find(id) ? nf(lineTotal(find(id), cart[id])) : ""} Change</button></div>`).join("") || "<p>Your trolley is empty. Tap an item on a shelf to add it.</p>"}
+  ${ids.length ? `<p><strong>Total ${nf(ids.reduce((t, id) => t + (find(id) ? lineTotal(find(id), cart[id]) : 0), 0))}</strong></p><a class="btn" href="index.html">Check out in the normal shop</a>` : ""}
+  <button class="alt" data-close="1">Keep shopping</button>`);
+}
+$("veil").addEventListener("click", e => {
+  const d = e.target.dataset;
+  if (e.target === $("veil") || d.close) $("veil").hidden = true;
+  else if (d.open && find(d.open)) productSheet(d.open);
+});
+$("cartBtn").onclick = () => P.length && cartSheet();
+
+/* ---------- Walking: hold the screen to walk, drag to look and steer, tap an item to open it ---------- */
+let down = null, moved = 0, walking = false, walked = false, start = null, timer = 0, path = [], endTurn = 0;
+const cv = renderer.domElement, ray = new THREE.Raycaster();
+const aisleAt = x => THREE.MathUtils.clamp(Math.round(x / GAP), 0, Math.max(0, cats.length - 1));
+function free(x, z) {
+  if (z > DOOR + .5) return Math.abs(x) <= 2.4 && z <= DOOR + 4.5; // outside
+  if (z > 1.8) return Math.abs(x) <= .85 && (opened > .8 || Math.abs(z - DOOR) > .5); // the doorway
+  if (x < -1.3 || x > (cats.length - 1) * GAP + 1.3 || z < -length - 6.4) return false;
+  if (z > -2.4 || z < -length - 3.6) return true; // front and back walkways
+  return Math.abs(x - aisleAt(x) * GAP) <= 1.3;
+}
+function walk(step) {
+  const c = camera.position;
+  const x = c.x - Math.sin(camera.rotation.y) * step, z = c.z - Math.cos(camera.rotation.y) * step;
+  if (free(x, c.z)) c.x = x;
+  if (free(c.x, z)) c.z = z;
+}
+function driveTo(a) {
+  const c = camera.position, front = -1, back = -length - 5;
+  const inAisle = c.z <= -2.4 && c.z >= -length - 3.6;
+  const way = Math.abs(c.z - front) < Math.abs(c.z - back) ? front : back;
+  const from = inAisle ? aisleAt(c.x) * GAP : c.x, to = a * GAP;
+  const end = way === front ? -4.5 : -length - 1.5;
+  if (c.z > 1.8) { path = [[0, Math.max(c.z, DOOR + 1)], [0, -1], [to, -1], [to, -4.5]]; endTurn = 0; return; }
+  path = inAisle && aisleAt(c.x) === a ? [[to, c.z], [to, end]] : [[from, c.z], [from, way], [to, way], [to, end]];
+  endTurn = way === front ? 0 : Math.PI;
+}
+function turnTo(angle, dt) {
+  const d = Math.atan2(Math.sin(angle - camera.rotation.y), Math.cos(angle - camera.rotation.y));
+  camera.rotation.y += d * Math.min(1, dt * 4);
+}
+function drive(dt) {
+  const c = camera.position, [x, z] = path[0];
+  const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), step = dt * 3.5;
+  if (d <= step) { c.x = x; c.z = z; path.shift(); if (!path.length) camera.rotation.y = endTurn; return; }
+  c.x += dx / d * step; c.z += dz / d * step;
+  turnTo(Math.atan2(-dx, -dz), dt);
+}
+const arm = () => { clearTimeout(timer); timer = setTimeout(() => { walking = walked = true; }, 320); };
+function lift() { clearTimeout(timer); down = null; walking = false; }
+cv.oncontextmenu = e => e.preventDefault();
+cv.onpointerdown = e => {
+  if (down) return;
+  down = start = e; moved = 0; walked = false; path = [];
+  cv.setPointerCapture(e.pointerId); arm();
+};
+cv.onpointermove = e => {
+  if (!down || e.pointerId !== down.pointerId) return;
+  const dx = e.clientX - down.clientX, dy = e.clientY - down.clientY;
+  down = e; moved += Math.abs(dx) + Math.abs(dy);
+  // Looking: you drag the room. Walking: you steer the trolley, so swipe left to turn left
+  camera.rotation.y += dx * (walking ? -.006 : .006);
+  if (!walking) camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dy * .003, -.6, .4); // walking steers sideways only
+  // Panning first means this touch only looks around; it can never start walking until you lift and press again
+  if (!walking && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) { clearTimeout(timer); moved = Math.max(moved, 11); }
+};
+cv.onpointerup = e => {
+  if (!down || e.pointerId !== down.pointerId) return;
+  const tap = !walked && moved <= 10;
+  lift();
+  if (!tap) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const hit = ray.intersectObjects(items)[0];
+  if (hit?.object.userData.id && hit.distance < 7) productSheet(hit.object.userData.id);
+};
+cv.onpointercancel = lift;
+
+/* ---------- Seasonal decorations: the same theme the admin controls for the shop ---------- */
+const motion = [];
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const glow = c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
+function add(parent, geometry, material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); parent.add(m); return m;
+}
+function shapeOf(kind) {
+  const h = new THREE.Shape();
+  if (kind === "heart") {
+    h.moveTo(0, -.5); h.bezierCurveTo(-.8, .05, -.4, .65, 0, .22); h.bezierCurveTo(.4, .65, .8, .05, 0, -.5);
+  } else if (kind === "crescent") {
+    h.absarc(0, 0, .5, .6, Math.PI * 2 - .6, false); h.absarc(.22, 0, .38, Math.PI * 2 - .85, .85, true);
+  } else {
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, r = i % 2 ? .22 : .5; h[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
+  }
+  return new THREE.ExtrudeGeometry(h, { depth: .08, bevelEnabled: false });
+}
+const ball = new THREE.SphereGeometry(1, 10, 8), pennant = new THREE.CircleGeometry(.13, 3);
+function emblem(e, x, y, z) {
+  const g = new THREE.Group(), c = e.colors; g.position.set(x, y, z); scene.add(g);
+  const bauble = (col, r, bx, by, bz) => add(g, ball, glow(col), bx, by, bz).scale.setScalar(r);
+  if (e.emblem === "tree") {
+    [[.36, 0], [.29, .22], [.2, .42]].forEach(([r, h]) => add(g, new THREE.ConeGeometry(r, .34, 10), paint("#1f7a3a"), 0, .17 + h, 0));
+    for (let i = 0; i < 12; i++) bauble(i % 2 ? c.gold : c.primary, .035, Math.cos(i * 2.4) * (.3 - i * .018), .08 + i * .045, Math.sin(i * 2.4) * (.3 - i * .018));
+    add(g, shapeOf("star"), glow(c.gold), 0, .84, -.02).scale.setScalar(.22);
+  } else if (e.emblem === "cross") {
+    add(g, cube, paint(c.gold), 0, .4, 0).scale.set(.1, .8, .1); add(g, cube, paint(c.gold), 0, .55, 0).scale.set(.45, .1, .1);
+  } else if (e.emblem === "flag") {
+    add(g, cube, paint("#d9d9d9"), -.32, .4, 0).scale.set(.04, .8, .04);
+    [c.primary, "#ffffff", c.primary].forEach((col, i) => add(g, cube, glow(col), -.2 + i * .2, .6, 0).scale.set(.2, .34, .02));
+  } else if (e.emblem === "ball") {
+    bauble("#ffffff", .3, 0, .32, 0);
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, h = 1 - (i + .5) / 6, r = Math.sqrt(1 - h * h); bauble("#111111", .06, Math.cos(a) * r * .27, .32 + h * .27, Math.sin(a) * r * .27); }
+  } else if (["star", "heart", "crescent"].includes(e.emblem)) {
+    add(g, shapeOf(e.emblem), glow(e.emblem === "heart" ? c.primary : c.gold), 0, .42, 0).scale.setScalar(.75);
+    if (e.emblem === "crescent") add(g, shapeOf("star"), glow(c.gold), .24, .42, 0).scale.setScalar(.22);
+  } else if (e.emblem !== "none") { // gift box for the other themes
+    add(g, cube, paint(c.primary), 0, .25, 0).scale.setScalar(.45);
+    add(g, cube, glow(c.gold), 0, .25, 0).scale.set(.47, .47, .08); add(g, cube, glow(c.gold), 0, .25, 0).scale.set(.08, .47, .47);
+    [-.08, .08].forEach(dx => bauble(c.gold, .08, dx, .52, 0));
+  }
+  if (!still) motion.push((dt) => { g.rotation.y += dt * .6; });
+}
+// A sagging string from one side to the other, hung with flags, bulbs, lanterns or hearts
+const heartShape = shapeOf("heart"), starShape = shapeOf("star"), lantern = new THREE.CylinderGeometry(.09, .09, .22, 8);
+function garland(e, x0, x1, z, y, bulbs) {
+  if (e.trim === "none") return;
+  const n = Math.ceil((x1 - x0) / .32), pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, px = x0 + (x1 - x0) * t, py = y - Math.sin(Math.PI * t) * .3;
+    pts.push(new THREE.Vector3(px, py, z));
+    if (i === 0 || i === n) continue;
+    if (e.trim === "bunting") add(scene, pennant, glow(e.flags[i % e.flags.length]), px, py - .12, z).rotation.z = -Math.PI / 2;
+    else if (e.trim === "lights") bulbs[i % bulbs.length].push(add(scene, ball, null, px, py - .06, z));
+    else if (e.trim === "hearts") add(scene, heartShape, glow(i % 2 ? e.colors.primary : e.colors.accent), px, py - .12, z).scale.setScalar(.2);
+    else if (i % 2) add(scene, lantern, glow(e.colors.gold), px, py - .16, z);
+    else add(scene, starShape, glow("#ffffff"), px, py - .12, z).scale.setScalar(.16);
+  }
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#3a3a3a" })));
+}
+function sprite(kind) {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "28px system-ui";
+  const mark = { hearts: "♥", stars: "★", balls: "⚽", petals: "❀", confetti: "■" }[kind];
+  if (mark) g.fillText(mark, 16, 17); else { g.beginPath(); g.arc(16, 16, 12, 0, 7); g.fill(); }
+  return new THREE.CanvasTexture(c);
+}
+// Snow, confetti, hearts and so on fall around the shopper; fireworks burst overhead
+function effects(e) {
+  if (e.fx === "none" || still) return;
+  const fire = e.fx === "fireworks", groups = fire ? 3 : 1, count = fire ? 48 : 140, map = sprite(e.fx);
+  for (let k = 0; k < groups; k++) {
+    const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), dir = [];
+    for (let i = 0; i < count; i++) {
+      const tint = new THREE.Color(e.fx === "snow" ? "#9fc4ff" : e.confetti[(fire ? k : i) % e.confetti.length]);
+      if (tint.r + tint.g + tint.b > 2.6) tint.set("#e0a100"); // white would vanish against the light walls
+      tint.toArray(col, i * 3);
+      pos.set([Math.random() * 8 - 4, Math.random() * 3.5, Math.random() * 10 - 8], i * 3);
+      dir.push(new THREE.Vector3().randomDirection().multiplyScalar(.6 + Math.random() * .5));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.PointsMaterial({ size: e.fx === "snow" ? .05 : .09, map, vertexColors: true, transparent: true, depthWrite: false });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
+    let age = k * .8;
+    motion.push((dt, time) => {
+      const c = camera.position;
+      if (fire) {
+        age += dt;
+        if (age > 2.4 || !points.userData.lit) { // new burst somewhere ahead
+          age = points.userData.lit ? 0 : age; points.userData.lit = true;
+          const a = camera.rotation.y + (Math.random() - .5), d = 4 + Math.random() * 2;
+          points.position.set(c.x - Math.sin(a) * d, 2.6 + Math.random() * .6, c.z - Math.cos(a) * d);
+        }
+        dir.forEach((v, i) => pos.set([v.x * age, v.y * age - .15 * age * age, v.z * age], i * 3));
+        mat.opacity = Math.max(0, 1 - age / 2.2);
+      } else {
+        points.position.set(c.x, 0, c.z);
+        for (let i = 0; i < count; i++) {
+          if (e.fx === "stars") continue;
+          pos[i * 3 + 1] -= dt * .35; pos[i * 3] += Math.sin(time + i) * dt * .1;
+          if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 3.5;
+        }
+        if (e.fx === "stars") mat.opacity = .6 + .4 * Math.sin(time * 3);
+      }
+      geo.attributes.position.needsUpdate = true;
+    });
+  }
+}
+function decorate(e) {
+  const wide = (cats.length - 1) * GAP, back = -length - 4.6, bulbs = [[], [], []];
+  for (let a = 0; a < cats.length; a++) {
+    const cx = a * GAP;
+    for (let z = -4.6; z > -3 - length; z -= 2.6) garland(e, cx - 1.55, cx + 1.55, z, 2.4, bulbs);
+    garland(e, cx - GAP / 2, cx + GAP / 2, -1.2, 2.55, bulbs); garland(e, cx - GAP / 2, cx + GAP / 2, back, 2.5, bulbs);
+    const hello = new THREE.MeshBasicMaterial({ map: label(e.greeting, e.colors.primary, 720, 100), side: THREE.FrontSide });
+    add(scene, new THREE.PlaneGeometry(3.4, .47), hello, cx, 3.05, -3);
+  }
+  for (let r = 0; r <= cats.length; r++) emblem(e, r * GAP - GAP / 2, 1.9, -3.1);
+  const colours = (e.lights || [e.colors.primary, e.colors.gold, e.colors.accent]).map(glow);
+  const paintBulbs = shift => bulbs.forEach((set, i) => set.forEach(b => { b.material = colours[(i + shift) % colours.length]; b.scale.setScalar(.05); }));
+  paintBulbs(0);
+  let beat = 0;
+  if (!still) motion.push((dt, time) => { if (Math.floor(time * 2) !== beat) paintBulbs(beat = Math.floor(time * 2)); });
+  effects(e);
+}
+async function season() {
+  let settings = null;
+  try { const snap = await getDoc(doc(db, "siteSettings", "theme")); settings = snap.exists() ? snap.data() : null; } catch (_) {}
+  const preview = new URLSearchParams(location.search).get("theme"); // e.g. store.html?theme=christmas
+  const id = preview || resolveTheme(settings).id;
+  const event = id && effectiveEvent(id, settings);
+  if (event) decorate(event);
+}
+
+/* ---------- Search, with arrows on the floor that lead you to the product ---------- */
+let idx = null, goal = null;
+const arrowGeo = new THREE.CircleGeometry(.2, 3).rotateX(-Math.PI / 2).rotateY(Math.PI / 2); // points to -z
+const trail = Array.from({ length: 50 }, () => add(scene, arrowGeo, glow("#fb4801")));
+const marker = add(scene, new THREE.ConeGeometry(.16, .34, 4), glow("#fb4801")); marker.rotation.x = Math.PI;
+trail.concat(marker).forEach(m => { m.visible = false; });
+// where a product sits in its aisle: the middle of its block
+function spot(id) {
+  const block = items.filter(m => m.userData.id === id && Math.abs(Math.abs(m.position.x - aisleAt(m.position.x) * GAP) - 1.78) < .01);
+  if (!block.length) return null;
+  const x = block[0].position.x, a = aisleAt(x), side = Math.sign(x - a * GAP);
+  const run = block.filter(m => Math.abs(m.position.x - x) < .01);
+  return { id, a, x, z: run.reduce((t, m) => t + m.position.z, 0) / run.length, turn: -side * Math.PI / 2 };
+}
+// walkway corners between where you are and the product
+function route(t) {
+  const c = camera.position, to = t.a * GAP, front = -1, back = -length - 5;
+  if (c.z > 1.8) return [[0, Math.max(c.z, DOOR + 1)], [0, front], [to, front], [to, t.z]];
+  const inAisle = c.z <= -2.4 && c.z >= -length - 3.6;
+  if (inAisle && aisleAt(c.x) === t.a) return [[to, c.z], [to, t.z]];
+  const from = inAisle ? aisleAt(c.x) * GAP : c.x;
+  const way = Math.abs(c.z - front) + Math.abs(t.z - front) < Math.abs(c.z - back) + Math.abs(t.z - back) ? front : back;
+  return [[from, c.z], [from, way], [to, way], [to, t.z]];
+}
+function stopGuide() { goal = null; $("guide").hidden = true; trail.concat(marker).forEach(m => { m.visible = false; }); }
+function guide(time) {
+  if (!goal) return;
+  const c = camera.position, p = find(goal.id);
+  if (Math.hypot(c.x - goal.a * GAP, c.z - goal.z) < 1.2) {
+    camera.rotation.y = goal.turn; path = []; stopGuide();
+    $("note").textContent = `You’ve arrived. ${p.name} is in front of you; tap it.`; $("note").hidden = false;
+    setTimeout(() => { $("note").hidden = true; }, 3500);
+    return;
+  }
+  let px = c.x, pz = c.z, used = 0, gap = 1.3, left = 0, next = null;
+  for (const [x, z] of route(goal)) {
+    const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz);
+    if (d > .4 && !next) next = [x, z];
+    let at = gap;
+    for (; at < d && used < trail.length; at += .8, used++) {
+      trail[used].visible = true; trail[used].position.set(px + dx / d * at, .03, pz + dz / d * at);
+      trail[used].rotation.y = Math.atan2(-dx, -dz);
+    }
+    gap = at - d; left += d; px = x; pz = z;
+  }
+  trail.forEach((m, i) => { if (i >= used) m.visible = false; });
+  marker.visible = true; marker.position.set(goal.x, 2.15 + Math.sin(time * 3) * .08, goal.z);
+  if (next) $("point").style.transform = `rotate(${camera.rotation.y - Math.atan2(c.x - next[0], c.z - next[1])}rad)`;
+  $("way").textContent = `${p.name}: about ${Math.round(left)} m`;
+}
+$("stop").onclick = () => { path = []; stopGuide(); };
+function results(term) {
+  const list = term.trim() ? searchProducts(idx, term).items.slice(0, 8) : [];
+  $("found").innerHTML = list.map(p => `<div class="row"><span>${esc(p.name)}<br><small>${esc(p.category || "Other")}, ${nf(p.tiers[0].price)}</small></span>
+    <span class="row"><button data-go="${esc(p.id)}">Guide me</button><button class="alt" data-take="${esc(p.id)}">Drive</button></span></div>`).join("") || (term.trim() ? "<p>Nothing matched. Try another word.</p>" : "");
+}
+$("find").onclick = () => {
+  if (!P.length) return;
+  idx = idx || buildProductIndex(P);
+  show(`<input id="q" type="search" placeholder="What are you looking for?" autocomplete="off"><div id="found" style="display:grid;gap:10px"></div><button class="alt" data-close="1">Close</button>`);
+  $("q").oninput = e => results(e.target.value); $("q").focus();
+};
+$("veil").addEventListener("click", e => {
+  const id = e.target.dataset.go || e.target.dataset.take, t = id && spot(id);
+  if (!t) return;
+  $("veil").hidden = true; goal = t; $("guide").hidden = false; path = [];
+  if (e.target.dataset.take) { path = route(t); endTurn = t.turn; }
+});
+
+const clock = new THREE.Clock();
+let lit = -1;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05);
+  if (path.length) drive(dt);
+  else if (walking) walk(dt * 2.4);
+  if (walking || path.length) camera.rotation.x += (-.1 - camera.rotation.x) * Math.min(1, dt * 8); // hold eye level while moving
+  const a = aisleAt(camera.position.x);
+  if (a !== lit && cats.length) {
+    lit = a;
+    document.querySelectorAll("#top button:not(#find)").forEach((b, i) => b.setAttribute("aria-pressed", i === a));
+  }
+  loadNearby();
+  door(dt);
+  guide(clock.elapsedTime);
+  motion.forEach(f => f(dt, clock.elapsedTime));
+  renderer.render(scene, camera);
+});
+
+try {
+  const snap = await getDocs(query(collection(db, "products"), orderBy("name")));
+  P = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.tiers?.length);
+  P.forEach(p => p.tiers.sort((a, b) => a.min - b.min));
+  cats = [...new Set(P.map(p => p.category || "Other"))];
+  cats.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.className = "alt"; b.textContent = c; b.onclick = () => driveTo(i); $("top").append(b);
+  });
+  readCart();
+  if (cats.length) {
+    build(); entrance(); season(); camera.position.set(0, 1.55, DOOR + 4.2); camera.rotation.x = -.1;
+    $("note").textContent = "Hold to walk. Drag to look around.";
+    setTimeout(() => { $("note").hidden = true; }, 4000);
+  }
+  else $("note").textContent = "No products on the shelves yet.";
+} catch (e) {
+  $("note").textContent = "We could not load products. Check your connection, then reload.";
+}
+</script>
+</body>
+</html>
