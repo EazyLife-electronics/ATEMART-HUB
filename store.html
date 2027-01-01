@@ -340,7 +340,8 @@ let stride = 0, lastX = 0, lastZ = 0;
 function door(dt) {
   if (!doors.length) return;
   const c = camera.position, inside = c.z < DOOR, byDoor = Math.abs(c.x) < 2.4 && Math.abs(c.z - DOOR) < 2.6;
-  opened = THREE.MathUtils.clamp(opened + (byDoor ? dt : -dt) * 1.8, 0, 1);
+  const othersAtDoor = people.some(n => Math.abs(n.g.position.x) < 1.5 && Math.abs(n.g.position.z - DOOR) < 1.5);
+  opened = THREE.MathUtils.clamp(opened + (byDoor || othersAtDoor ? dt : -dt) * 1.8, 0, 1);
   doors.forEach(({ d, side }) => { d.position.x = side * (.6 + opened * 1.15); });
   guards.forEach((n, i) => {
     const close = Math.hypot(c.x - n.g.position.x, c.z - n.g.position.z) < 4;
@@ -362,6 +363,91 @@ function door(dt) {
     if (n) say("pay" + n, `Please check out before you go. You have ${n} item${n > 1 ? "s" : ""} in your trolley.`, '<button data-pay="1">Check out</button><button class="alt" data-stay="1">Not now</button>');
     else say("thanks", "Thank you for visiting. The door is open for you.");
   } else say("");
+}
+
+/* ---------- The compound outside, the street beyond it, and other people ---------- */
+const people = [], traffic = [];
+function person(shirt) {
+  const g = new THREE.Group(); scene.add(g);
+  const cloth = paint(shirt), dark = paint("#22252b"), skin = paint(["#5a3622", "#6b4329", "#7d5236"][people.length % 3]);
+  const limb = (x, y, w, h, m) => { const p = new THREE.Group(); p.position.set(x, y, 0); g.add(p); box(p, m, w, h, w, 0, -h / 2, 0); return p; };
+  const limbs = [limb(-.11, .82, .16, .82, dark), limb(.11, .82, .16, .82, dark), limb(.29, 1.36, .11, .58, skin), limb(-.29, 1.36, .11, .58, skin)];
+  box(g, cloth, .46, .6, .26, 0, 1.12, 0); box(g, skin, .25, .27, .23, 0, 1.57, 0); box(g, dark, .27, .09, .25, 0, 1.73, 0);
+  const bag = box(limbs[2], paint("#fb4801"), .14, .26, .22, .03, -.68, 0); bag.visible = false;
+  return { g, limbs, bag, path: [], step: 0, speed: .8 + Math.random() * .4 };
+}
+// a shopper's visit: in through the door, down one aisle, up another, then out with a bag
+function visit(n) {
+  const a = Math.floor(Math.random() * cats.length), b = (a + 1) % cats.length, far = -length - 5;
+  n.path = [[.4, DOOR + 7], [.4, DOOR + .8], [.4, -1], [a * GAP + .6, -1], [a * GAP + .6, far], [b * GAP - .6, far], [b * GAP - .6, -1], [-.4, -1], [-.4, DOOR + .8], [-.4, DOOR + 7]];
+  n.g.position.set(.4, 0, DOOR + 7); n.next = 1; n.bag.visible = false;
+}
+function walkPerson(n, dt) {
+  const p = n.g.position, [x, z] = n.path[n.next], dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+  const c = camera.position, blocked = Math.hypot(c.x - p.x, c.z - p.z) < 1 && (c.x - p.x) * dx + (c.z - p.z) * dz > 0;
+  if (!blocked) {
+    const move = Math.min(d, n.speed * dt);
+    if (d > 0) { p.x += dx / d * move; p.z += dz / d * move; n.g.rotation.y = Math.atan2(dx, dz); }
+    n.step += move * 4.5;
+    if (d <= move + .01 && ++n.next >= n.path.length) n.over();
+    if (n.next === n.path.length - 2) n.bag.visible = true;
+  }
+  const swing = blocked ? 0 : Math.sin(n.step) * .55;
+  n.limbs.forEach((l, i) => { l.rotation.x = (i === 0 || i === 3 ? 1 : -1) * swing; });
+}
+function windows(wall) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"); g.fillStyle = wall; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = "#3d5566"; for (let x = 12; x < 128; x += 40) for (let y = 14; y < 100; y += 40) g.fillRect(x, y, 24, 24);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshLambertMaterial({ map });
+}
+function compound() {
+  const F = DOOR + 4.8, rail = paint("#054d08"), post = paint("#fb4801"), leaf = paint("#2f8a3a"), trunk = paint("#6b4a2b"), tyre = paint("#1b1b1b");
+  box(scene, paint("#6fa85a"), 44, .08, 24, 0, -.12, DOOR + 12);
+  box(scene, paint("#c9c4b8"), 44, .06, 1.6, 0, -.05, DOOR + 6.4); // pavement
+  box(scene, paint("#3f4145"), 44, .06, 3.6, 0, -.04, DOOR + 9.2); // road
+  for (let x = -20; x <= 20; x += 2.5) box(scene, paint("#f2d14b"), 1, .01, .1, x, 0, DOOR + 9.2);
+  // low fence with an open gate, so you see the street but stay by the entrance
+  const fence = (x0, z0, x1, z1) => {
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / .6), along = x0 !== x1;
+    [.45, .8].forEach(y => box(scene, rail, along ? len : .05, .05, along ? .05 : len, (x0 + x1) / 2, y, (z0 + z1) / 2));
+    for (let i = 0; i <= n; i++) box(scene, rail, .06, .9, .06, x0 + (x1 - x0) * i / n, .45, z0 + (z1 - z0) * i / n);
+  };
+  [-1, 1].forEach(s => {
+    fence(s * 3, F, s * .95, F); fence(s * 3, DOOR + .5, s * 3, F);
+    box(scene, post, .16, 1.1, .16, s * .95, .55, F);
+    box(scene, paint("#8a5a3a"), .5, .4, .5, s * 2.6, .2, DOOR + .8); box(scene, leaf, .42, .45, .42, s * 2.6, .6, DOOR + .8); // planters
+  });
+  for (let x = -16; x <= 16; x += 5.3) {
+    box(scene, trunk, .22, 1.6, .22, x, .8, DOOR + 5.35);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(.8, 0), leaf); crown.position.set(x, 2, DOOR + 5.35); scene.add(crown);
+  }
+  ["#d9a066", "#e8d8b0", "#b9c7cc", "#d98b6a", "#cfd8a8"].forEach((wall, i) => box(scene, windows(wall), 4.6, 3 + (i % 3), 2, -11 + i * 5.5, (3 + (i % 3)) / 2, DOOR + 13.5));
+  // a keke and a car passing
+  [["#f4c20d", 1.5, 1.4, DOOR + 8.4, 2.6], ["#b9302a", 2.4, .7, DOOR + 10, -3.6]].forEach(([colour, w, h, z, speed]) => {
+    const v = new THREE.Group(); scene.add(v); v.position.set(speed > 0 ? -14 : 8, 0, z);
+    box(v, paint(colour), w, h * .55, 1, 0, .3 + h * .27, 0); box(v, paint("#35414c"), w * .6, h * .42, .96, 0, .3 + h * .74, 0); box(v, paint(colour), w * .66, .08, 1.02, 0, .34 + h * .95, 0);
+    [-w * .33, w * .33].forEach(x => [-.5, .5].forEach(dz => box(v, tyre, .36, .36, .14, x, .18, dz)));
+    traffic.push({ v, speed });
+  });
+  // three shoppers, starting at different points so some are inside and some arriving
+  ["#2d6cb5", "#b4465a", "#e8c547"].forEach((shirt, i) => {
+    const n = person(shirt); people.push(n); n.over = () => visit(n); visit(n);
+    const k = i * 3; if (k) { n.g.position.set(n.path[k][0], 0, n.path[k][1]); n.next = k + 1; }
+  });
+  // two people passing on the pavement
+  ["#6a4c93", "#3a8f6b"].forEach((shirt, i) => {
+    const n = person(shirt), z = DOOR + 6.2 + i * .45, from = i ? 12 : -12; people.push(n);
+    n.over = () => { n.g.position.set(from, 0, z); n.next = 0; n.path = [[-from, z]]; };
+    n.over(); n.g.position.x = i * 5 - 3;
+  });
+}
+function life(dt) {
+  people.forEach(n => walkPerson(n, dt));
+  traffic.forEach(t => { t.v.position.x += t.speed * dt; if (Math.abs(t.v.position.x) > 18) t.v.position.x = -Math.sign(t.speed) * 18; });
+  const sky = camera.position.z > DOOR ? "#bfe3ff" : "#eef3e8";
+  scene.background.set(sky); scene.fog.color.set(sky);
 }
 
 /* ---------- The trolley that fills up ---------- */
@@ -741,6 +827,7 @@ renderer.setAnimationLoop(() => {
   }
   loadNearby();
   door(dt);
+  life(dt);
   guide(clock.elapsedTime);
   motion.forEach(f => f(dt, clock.elapsedTime));
   renderer.render(scene, camera);
@@ -757,7 +844,7 @@ try {
   });
   readCart();
   if (cats.length) {
-    build(); entrance(); season(); camera.position.set(0, 1.55, DOOR + 4.2); camera.rotation.x = -.1;
+    build(); entrance(); compound(); season(); camera.position.set(0, 1.55, DOOR + 4.2); camera.rotation.x = -.1;
     $("note").textContent = "Hold to walk. Drag to look around.";
     setTimeout(() => { $("note").hidden = true; }, 4000);
   }
