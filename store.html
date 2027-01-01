@@ -479,18 +479,26 @@ function room(x, z) {
 }
 function walkPerson(n, dt) {
   const p = n.g.position, [x, z] = n.path[n.next], far = Math.hypot(x - p.x, z - p.z) || 1;
-  const fx = (x - p.x) / far, fz = (z - p.z) / far, near = bodies(n).concat(mine());
+  // no progress for a while? slip past other shoppers and guards for a moment (never through you)
+  if (n.at !== n.next || far < n.best - .1) { n.at = n.next; n.best = far; n.wait = 0; } else n.wait += dt;
+  if (n.wait > 2) { n.ghost = 1.5; n.wait = 0; }
+  n.ghost = Math.max(0, (n.ghost || 0) - dt);
+  const fx = (x - p.x) / far, fz = (z - p.z) / far, near = n.ghost ? mine() : bodies(n).concat(mine());
   let dx = fx, dz = fz, slow = 1;
   near.forEach(o => {
     const ox = p.x - o.x, oz = p.z - o.z, d = Math.hypot(ox, oz) || .01, gap = d - o.r - .3;
     if (gap > .9 || ox * fx + oz * fz > 0) return; // only what is close and ahead
     const k = 1 - Math.max(0, gap) / .9;
-    dx += (-fz * 1.5 + ox / d * .6) * k; dz += (fx * 1.5 + oz / d * .6) * k; // curve round it, keeping to one side
+    const side = ox * -fz + oz * fx >= -.05 ? 1.5 : -1.5; // curve round on the side you are already on, never into it
+    dx += (-fz * side + ox / d * .6) * k; dz += (fx * side + oz / d * .6) * k;
     slow = Math.min(slow, Math.max(.35, gap / .9));
   });
   const len = Math.hypot(dx, dz) || 1, move = n.speed * slow * dt, bx = p.x, bz = p.z;
   const nx = p.x + dx / len * move, nz = p.z + dz / len * move;
-  if (room(nx, nz)) { p.x = nx; p.z = nz; } else if (room(nx, p.z)) p.x = nx; else if (room(p.x, nz)) p.z = nz;
+  if (room(nx, nz)) { p.x = nx; p.z = nz; } else { // caught on a corner or door frame: step briskly toward the middle of the opening
+    const mid = (p.z > 1.8 ? 0 : aisleAt(p.x) * GAP) - p.x;
+    p.x += Math.sign(mid) * Math.min(Math.abs(mid), move);
+  }
   near.forEach(o => { // never overlap
     const ox = p.x - o.x, oz = p.z - o.z, d = Math.hypot(ox, oz) || .01, min = o.r + .28;
     if (d < min) { const qx = o.x + ox / d * min, qz = o.z + oz / d * min; if (room(qx, qz)) { p.x = qx; p.z = qz; } }
