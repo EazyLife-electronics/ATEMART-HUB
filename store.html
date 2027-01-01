@@ -383,7 +383,7 @@ function entrance() {
     box(d, glass, 1.2, 2.3, .04, 0, 1.15, 0); box(d, paint("#fb4801"), .05, .7, .09, -side * .5, 1.15, 0);
     return { d, side };
   });
-  guards = [guard(1.55, DOOR + .6, 0), guard(-1.55, 2.1, Math.PI)];
+  guards = [guard(1.55, DOOR + 1.1, 0), guard(-1.55, 2.1, Math.PI)];
 }
 // Hands shown outside, before you pick up a trolley
 const hands = new THREE.Group(); camera.add(hands);
@@ -413,7 +413,9 @@ function door(dt) {
     const close = Math.hypot(c.x - n.g.position.x, c.z - n.g.position.z) < 4;
     const want = close ? Math.atan2(c.x - n.g.position.x, c.z - n.g.position.z) : n.facing;
     n.g.rotation.y += Math.atan2(Math.sin(want - n.g.rotation.y), Math.cos(want - n.g.rotation.y)) * Math.min(1, dt * 4);
-    n.arms[i].rotation.z = (i ? 1 : -1) * opened * (byDoor && inside === !!i ? 1.4 : 0); // arm out: opening the door for you
+    const wave = byDoor && inside === !!i ? opened : 0; // a polite "this way" gesture
+    n.arms[i].rotation.set(-.35 * wave, 0, (i ? 1 : -1) * .45 * wave);
+    n.arms[i].userData.bend.rotation.x = -1.1 * wave;
   });
   // trolley inside, swinging hands outside
   trolley.visible = inside; hands.visible = !inside; $("cartBtn").hidden = !inside;
@@ -446,21 +448,66 @@ function visit(n) {
   n.path = [[.4, DOOR + 7], [.4, DOOR + .8], [.4, -1], [a * GAP + .6, -1], [a * GAP + .6, far], [b * GAP - .6, far], [b * GAP - .6, -1], [-.4, -1], [-.4, DOOR + .8], [-.4, DOOR + 7]];
   n.g.position.set(.4, 0, DOOR + 7); n.next = 1; n.bag.visible = false;
 }
+// Solid bodies: you, your trolley, the guards and everyone else
+function bodies(except) {
+  const list = people.filter(o => o !== except).map(o => ({ x: o.g.position.x, z: o.g.position.z, r: .3 }));
+  guards.forEach(o => list.push({ x: o.g.position.x, z: o.g.position.z, r: .34 }));
+  return list;
+}
+const cartAt = (x, z) => ({ x: x - Math.sin(camera.rotation.y), z: z - Math.cos(camera.rotation.y), r: .4 });
+function mine() {
+  const c = camera.position, me = [{ x: c.x, z: c.z, r: .35 }];
+  if (c.z < DOOR) me.push(cartAt(c.x, c.z));
+  return me;
+}
+// would your step push you or your trolley into somebody?
+function bumps(x, z) {
+  const c = camera.position, others = bodies();
+  const points = (px, pz) => [{ x: px, z: pz, r: .35 }, ...(pz < DOOR ? [cartAt(px, pz)] : [])];
+  const now = points(c.x, c.z);
+  return points(x, z).some((m, i) => others.some(o => {
+    const d = Math.hypot(m.x - o.x, m.z - o.z);
+    return d < m.r + o.r && now[i] && d < Math.hypot(now[i].x - o.x, now[i].z - o.z);
+  }));
+}
+// where other people may stand: never inside shelves or walls
+function room(x, z) {
+  if (z > DOOR + .5) return true;
+  if (z > 1.8) return Math.abs(x) <= .7;
+  if (z < -length - 6.4) return false;
+  return z > -2.4 || z < -length - 3.6 || Math.abs(x - aisleAt(x) * GAP) <= 1.25;
+}
 function walkPerson(n, dt) {
-  const p = n.g.position, [x, z] = n.path[n.next], dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
-  const c = camera.position, blocked = Math.hypot(c.x - p.x, c.z - p.z) < 1 && (c.x - p.x) * dx + (c.z - p.z) * dz > 0;
-  if (!blocked) {
-    const move = Math.min(d, n.speed * dt);
-    if (d > 0) { p.x += dx / d * move; p.z += dz / d * move; n.g.rotation.y = Math.atan2(dx, dz); }
-    n.step += move * 4.5;
-    if (d <= move + .01 && ++n.next >= n.path.length) n.over();
-    if (n.next === n.path.length - 2) n.bag.visible = true;
+  const p = n.g.position, [x, z] = n.path[n.next], far = Math.hypot(x - p.x, z - p.z) || 1;
+  const fx = (x - p.x) / far, fz = (z - p.z) / far, near = bodies(n).concat(mine());
+  let dx = fx, dz = fz, slow = 1;
+  near.forEach(o => {
+    const ox = p.x - o.x, oz = p.z - o.z, d = Math.hypot(ox, oz) || .01, gap = d - o.r - .3;
+    if (gap > .9 || ox * fx + oz * fz > 0) return; // only what is close and ahead
+    const k = 1 - Math.max(0, gap) / .9;
+    dx += (-fz * 1.5 + ox / d * .6) * k; dz += (fx * 1.5 + oz / d * .6) * k; // curve round it, keeping to one side
+    slow = Math.min(slow, Math.max(.35, gap / .9));
+  });
+  const len = Math.hypot(dx, dz) || 1, move = n.speed * slow * dt, bx = p.x, bz = p.z;
+  const nx = p.x + dx / len * move, nz = p.z + dz / len * move;
+  if (room(nx, nz)) { p.x = nx; p.z = nz; } else if (room(nx, p.z)) p.x = nx; else if (room(p.x, nz)) p.z = nz;
+  near.forEach(o => { // never overlap
+    const ox = p.x - o.x, oz = p.z - o.z, d = Math.hypot(ox, oz) || .01, min = o.r + .28;
+    if (d < min) { const qx = o.x + ox / d * min, qz = o.z + oz / d * min; if (room(qx, qz)) { p.x = qx; p.z = qz; } }
+  });
+  const gone = Math.hypot(p.x - bx, p.z - bz);
+  if (gone > move * .2) {
+    const turn = Math.atan2(p.x - bx, p.z - bz) - n.g.rotation.y;
+    n.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8);
   }
-  const swing = blocked ? 0 : Math.sin(n.step) * .55;
+  n.step += Math.min(gone, move) * 4.5;
+  if (Math.hypot(x - p.x, z - p.z) < .4 && ++n.next >= n.path.length) n.over();
+  if (n.next === n.path.length - 2) n.bag.visible = true;
+  const swing = gone > move * .2 ? Math.sin(n.step) * .55 : 0;
   n.limbs.forEach((l, i) => {
     const way = i === 0 || i === 3 ? 1 : -1;
     l.rotation.x = way * swing;
-    l.userData.bend.rotation.x = i < 2 ? Math.max(0, -way * Math.cos(n.step)) * (swing ? .8 : 0) : -.25; // knees lift, elbows stay relaxed
+    l.userData.bend.rotation.x = i < 2 ? Math.max(0, -way * Math.cos(n.step)) * (swing ? .8 : 0) : -.25;
   });
 }
 function windows(wall) {
@@ -506,7 +553,7 @@ function compound() {
   });
   // two people passing on the pavement
   ["#6a4c93", "#3a8f6b"].forEach((shirt, i) => {
-    const n = person(shirt), z = DOOR + 6.2 + i * .45, from = i ? 12 : -12; people.push(n);
+    const n = person(shirt), z = DOOR + 6.1 + i * .8, from = i ? 12 : -12; people.push(n);
     n.over = () => { n.g.position.set(from, 0, z); n.next = 0; n.path = [[-from, z]]; };
     n.over(); n.g.position.x = i * 5 - 3;
   });
@@ -617,8 +664,8 @@ function free(x, z) {
 function walk(step) {
   const c = camera.position;
   const x = c.x - Math.sin(camera.rotation.y) * step, z = c.z - Math.cos(camera.rotation.y) * step;
-  if (free(x, c.z)) c.x = x;
-  if (free(c.x, z)) c.z = z;
+  if (free(x, c.z) && !bumps(x, c.z)) c.x = x;
+  if (free(c.x, z) && !bumps(c.x, z)) c.z = z;
 }
 // Like a steering wheel: the farther your finger is from the middle of the screen, the sharper the turn
 function steer(dt) {
@@ -626,6 +673,27 @@ function steer(dt) {
   const off = THREE.MathUtils.clamp((down.clientX - innerWidth / 2) / (innerWidth / 2), -1, 1);
   const pull = Math.max(0, Math.abs(off) - .12) / .88; // small middle zone goes straight
   camera.rotation.y -= Math.sign(off) * Math.pow(pull, 1.5) * 2.6 * dt;
+}
+// The trolley is solid: if any edge of it is inside a shelf or wall (walking or turning), ease you back out
+function clearTrolley() {
+  const c = camera.position;
+  if (!cats.length || c.z >= DOOR) return;
+  const sin = Math.sin(camera.rotation.y), cos = Math.cos(camera.rotation.y);
+  for (const ahead of [.75, 1.05, 1.28]) for (const side of [-.35, 0, .35]) {
+    const x = c.x - sin * ahead + cos * side, z = c.z - cos * ahead - sin * side;
+    // shelf rows between the aisles, with their front displays
+    for (let r = 0; r <= cats.length; r++) {
+      const mid = r * GAP - GAP / 2, x0 = mid - .57, x1 = mid + .57, z0 = -3.02 - length, z1 = -2.5;
+      if (x <= x0 || x >= x1 || z <= z0 || z >= z1) continue;
+      const out = [[x0 - x, 0], [x1 - x, 0], [0, z0 - z], [0, z1 - z]].sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
+      c.x += out[0]; c.z += out[1];
+      return;
+    }
+    const back = -length - 7.27; // shelving across the back
+    const front = Math.abs(x) > GAP / 2 ? 2.68 : Math.abs(x) > 1.18 ? DOOR - .1 : Infinity; // front shelving and door frame
+    if (z < back) { c.z += back - z; return; }
+    if (z > front && c.z < front) { c.z -= z - front; return; }
+  }
 }
 function driveTo(a) {
   const c = camera.position, front = -1, back = -length - 5;
@@ -895,6 +963,7 @@ renderer.setAnimationLoop(() => {
     document.querySelectorAll("#top button:not(#find)").forEach((b, i) => b.setAttribute("aria-pressed", i === a));
   }
   loadNearby();
+  clearTrolley();
   door(dt);
   life(dt);
   guide(clock.elapsedTime);
