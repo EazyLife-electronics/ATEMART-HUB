@@ -284,26 +284,93 @@ function build() {
   });
 }
 
+/* ---------- Human bodies: shared rounded shapes for you, the guards and the shoppers ---------- */
+const shapes = new Map(), skins = new Map();
+const mat = c => skins.get(c) || skins.set(c, paint(c)).get(c);
+const capsule = (r, l) => { const k = r + "," + l; return shapes.get(k) || shapes.set(k, new THREE.CapsuleGeometry(r, l, 3, 10)).get(k); };
+const orb = new THREE.SphereGeometry(1, 14, 12);
+function part(parent, geometry, colour, x, y, z, sx = 1, sy = 1, sz = 1) {
+  const m = new THREE.Mesh(geometry, mat(colour)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m;
+}
+function joint(parent, x, y, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+// a hand with four two-piece fingers and a thumb; fingers point forward (-z) and curl down
+function hand(parent, skin, side, curl) {
+  const h = joint(parent, 0, 0);
+  part(h, orb, skin, 0, 0, 0, .04, .022, .05);
+  [-.027, -.009, .009, .027].forEach((x, i) => {
+    const len = i === 0 || i === 3 ? .026 : .034;
+    const a = joint(h, x, 0, -.04); a.rotation.x = -curl;
+    part(a, capsule(.0095, len), skin, 0, 0, -len / 2).rotation.x = Math.PI / 2;
+    const b = joint(a, 0, 0, -len - .004); b.rotation.x = -curl;
+    part(b, capsule(.0085, len * .7), skin, 0, 0, -len * .38).rotation.x = Math.PI / 2;
+  });
+  const t = joint(h, -side * .036, -.006, .005); t.rotation.set(-curl * .6, side * .55, 0);
+  part(t, capsule(.012, .038), skin, 0, 0, -.028).rotation.x = Math.PI / 2;
+  return h;
+}
+// forearm with sleeve cuff, ending in a hand: used for your own arms
+function forearm(parent, side, length, curl) {
+  const a = joint(parent, 0, 0);
+  hand(a, "#7a4c30", side, curl);
+  part(a, capsule(.032, length * .55), "#7a4c30", 0, -.004, length * .38).rotation.x = Math.PI / 2;
+  part(a, capsule(.045, length * .5), "#054d08", 0, -.008, length * .95).rotation.x = Math.PI / 2;
+  part(a, capsule(.048, .012), "#fb4801", 0, -.008, length * .7).rotation.x = Math.PI / 2;
+  return a;
+}
+// a full person, about 1.75 m, with hips, knees, shoulders and elbows
+function figure({ top, legs = "#22252b", skin = "#6b4329", woman = false, guard = false }) {
+  const g = new THREE.Group(); scene.add(g);
+  const limb = (x) => {
+    const hip = joint(g, x, .92);
+    part(hip, capsule(.075, .3), woman ? skin : legs, 0, -.21, 0);
+    const knee = joint(hip, 0, -.44);
+    part(knee, capsule(.056, .32), woman ? skin : legs, 0, -.2, 0);
+    part(knee, orb, "#17181b", 0, -.43, .045, .072, .05, .13); // shoe
+    hip.userData.bend = knee; return hip;
+  };
+  const arm = (side) => {
+    const shoulder = joint(g, side * (woman ? .22 : .26), 1.4);
+    part(shoulder, orb, top, 0, 0, 0, .075, .07, .075);
+    part(shoulder, capsule(.052, .2), top, 0, -.15, 0);
+    const elbow = joint(shoulder, 0, -.3);
+    part(elbow, capsule(.037, .21), skin, 0, -.13, 0);
+    hand(elbow, skin, side, .45).position.set(0, -.3, 0);
+    elbow.children[elbow.children.length - 1].rotation.x = -Math.PI / 2;
+    shoulder.userData.bend = elbow; return shoulder;
+  };
+  const limbs = [limb(-.1), limb(.1), arm(1), arm(-1)];
+  part(g, capsule(.16, .27), top, 0, 1.18, 0, woman ? .98 : 1.16, 1, .72); // chest
+  part(g, orb, woman ? top : legs, 0, .94, 0, woman ? .18 : .17, .11, .125); // hips
+  if (woman) part(g, shapes.get("skirt") || shapes.set("skirt", new THREE.CylinderGeometry(.15, .24, .42, 12)).get("skirt"), legs, 0, .76, 0, 1, 1, .8);
+  part(g, capsule(.046, .06), skin, 0, 1.49, 0); // neck
+  const head = joint(g, 0, 1.64);
+  part(head, orb, skin, 0, 0, 0, .112, .135, .118);
+  [-1, 1].forEach(d => {
+    part(head, orb, skin, d * .11, -.005, 0, .018, .03, .02); // ear
+    part(head, orb, "#f4f1ea", d * .038, .018, .106, .019, .012, .01);
+    part(head, orb, "#1c120c", d * .038, .018, .115, .008, .008, .005);
+    part(head, capsule(.005, .028), "#17110d", d * .04, .047, .108).rotation.z = Math.PI / 2; // brow
+  });
+  part(head, orb, skin, 0, -.018, .117, .021, .03, .022); // nose
+  part(head, capsule(.008, .03), "#7c3434", 0, -.063, .102).rotation.z = Math.PI / 2; // lips
+  part(head, orb, "#14100e", 0, .045, -.018, .122, .11, .124); // hair
+  if (woman) { part(head, orb, "#14100e", 0, .06, -.135, .07, .07, .07); }
+  if (guard) {
+    part(head, orb, "#1d2a44", 0, .1, -.005, .132, .06, .136); part(head, orb, "#0d1220", 0, .082, .11, .085, .012, .07); // cap
+    part(g, capsule(.15, .01), "#fb4801", 0, .99, 0, 1.08, .3, .76); // belt
+  }
+  return { g, limbs };
+}
+
 /* ---------- Entrance, sliding doors and security ---------- */
 const DOOR = 3.2;
 let doors = [], guards = [], opened = 0, shopped = false, saying = "";
 function guard(x, z, facing) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = facing; scene.add(g);
-  const navy = paint("#1d2a44"), skin = paint("#6b4329"), dark = paint("#14171c");
-  [-.13, .13].forEach(dx => box(g, dark, .18, .8, .2, dx, .4, 0));
-  box(g, navy, .52, .66, .28, 0, 1.13, 0);
-  box(g, paint("#fb4801"), .53, .07, .29, 0, .86, 0); // belt
-  const badge = new THREE.Mesh(new THREE.PlaneGeometry(.36, .1), new THREE.MeshBasicMaterial({ map: label("SECURITY", "#054d08", 180, 50) }));
-  badge.position.set(0, 1.27, .145); g.add(badge);
-  box(g, skin, .28, .3, .26, 0, 1.62, 0);
-  [-.06, .06].forEach(dx => box(g, dark, .035, .03, .01, dx, 1.65, .132));
-  box(g, navy, .32, .1, .3, 0, 1.81, 0); box(g, navy, .3, .03, .14, 0, 1.77, .18); // cap
-  const arms = [-1, 1].map(side => {
-    const a = new THREE.Group(); a.position.set(side * .33, 1.4, 0); g.add(a);
-    box(a, navy, .13, .55, .15, 0, -.24, 0); box(a, skin, .11, .14, .12, 0, -.57, 0);
-    return a;
-  });
-  return { g, arms, facing };
+  const { g, limbs } = figure({ top: "#1d2a44", guard: true });
+  g.position.set(x, 0, z); g.rotation.y = facing;
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(.26, .075), new THREE.MeshBasicMaterial({ map: label("SECURITY", "#054d08", 180, 50) }));
+  badge.position.set(0, 1.28, .132); g.add(badge);
+  return { g, arms: [limbs[3], limbs[2]], facing }; // [left side, right side]
 }
 function entrance() {
   const green = paint("#054d08"), glass = new THREE.MeshLambertMaterial({ color: "#bfe3ee", transparent: true, opacity: .45 });
@@ -321,9 +388,8 @@ function entrance() {
 // Hands shown outside, before you pick up a trolley
 const hands = new THREE.Group(); camera.add(hands);
 const arms = [-1, 1].map(side => {
-  const a = new THREE.Group(); a.position.set(side * .3, -.53, -.7); a.rotation.set(.45, side * .15, 0); hands.add(a);
-  box(a, paint("#054d08"), .1, .1, .34, 0, 0, .2); box(a, paint("#7a4c30"), .09, .06, .14, 0, 0, -.04);
-  box(a, paint("#7a4c30"), .03, .04, .09, -side * .06, 0, -.01);
+  const a = joint(hands, side * .3, -.53, -.7); a.rotation.set(.45, side * .15, 0);
+  forearm(a, side, .3, .35).rotation.z = -side * .5;
   return a;
 });
 
@@ -368,12 +434,10 @@ function door(dt) {
 /* ---------- The compound outside, the street beyond it, and other people ---------- */
 const people = [], traffic = [];
 function person(shirt) {
-  const g = new THREE.Group(); scene.add(g);
-  const cloth = paint(shirt), dark = paint("#22252b"), skin = paint(["#5a3622", "#6b4329", "#7d5236"][people.length % 3]);
-  const limb = (x, y, w, h, m) => { const p = new THREE.Group(); p.position.set(x, y, 0); g.add(p); box(p, m, w, h, w, 0, -h / 2, 0); return p; };
-  const limbs = [limb(-.11, .82, .16, .82, dark), limb(.11, .82, .16, .82, dark), limb(.29, 1.36, .11, .58, skin), limb(-.29, 1.36, .11, .58, skin)];
-  box(g, cloth, .46, .6, .26, 0, 1.12, 0); box(g, skin, .25, .27, .23, 0, 1.57, 0); box(g, dark, .27, .09, .25, 0, 1.73, 0);
-  const bag = box(limbs[2], paint("#fb4801"), .14, .26, .22, .03, -.68, 0); bag.visible = false;
+  const i = people.length, woman = i % 2 === 1;
+  const { g, limbs } = figure({ top: shirt, woman, legs: ["#22252b", "#5b3a6e", "#33506b"][i % 3], skin: ["#5a3622", "#6b4329", "#7d5236"][i % 3] });
+  g.scale.setScalar(.95 + (i % 3) * .035);
+  const bag = box(limbs[2], mat("#fb4801"), .14, .26, .22, .02, -.76, 0); bag.visible = false;
   return { g, limbs, bag, path: [], step: 0, speed: .8 + Math.random() * .4 };
 }
 // a shopper's visit: in through the door, down one aisle, up another, then out with a bag
@@ -393,7 +457,11 @@ function walkPerson(n, dt) {
     if (n.next === n.path.length - 2) n.bag.visible = true;
   }
   const swing = blocked ? 0 : Math.sin(n.step) * .55;
-  n.limbs.forEach((l, i) => { l.rotation.x = (i === 0 || i === 3 ? 1 : -1) * swing; });
+  n.limbs.forEach((l, i) => {
+    const way = i === 0 || i === 3 ? 1 : -1;
+    l.rotation.x = way * swing;
+    l.userData.bend.rotation.x = i < 2 ? Math.max(0, -way * Math.cos(n.step)) * (swing ? .8 : 0) : -.25; // knees lift, elbows stay relaxed
+  });
 }
 function windows(wall) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -459,6 +527,7 @@ box(trolley, metal, .62, .02, .45, 0, 0, 0);
 [-.225, .225].forEach(z => box(trolley, metal, .62, .2, .02, 0, .1, z));
 const load = new THREE.Group(); trolley.add(load);
 box(trolley, paint("#fb4801"), .7, .04, .04, 0, .22, .25); // handle
+[-1, 1].forEach(side => { const a = forearm(trolley, side, .24, .95); a.position.set(side * .24, .262, .262); a.rotation.set(.35, side * .12, 0); });
 const badgeMap = new THREE.Texture(logo); badgeMap.colorSpace = THREE.SRGBColorSpace; badgeMap.needsUpdate = true;
 const badge = new THREE.Mesh(new THREE.PlaneGeometry(.2, .136), new THREE.MeshBasicMaterial({ map: badgeMap, transparent: true }));
 badge.position.set(0, .1, .238); trolley.add(badge);
