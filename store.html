@@ -525,9 +525,78 @@ function windows(wall) {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshLambertMaterial({ map });
 }
+/* Scenery: vehicles with shaped bodies and turning wheels, leafy and palm trees, a grassed lawn */
+const tyreGeo = new THREE.CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2);
+function panel(parent, points, width, colour) { // a side outline, rounded and given width
+  const sh = new THREE.Shape(); sh.moveTo(...points[0]);
+  points.slice(1).forEach(p => p.length === 4 ? sh.quadraticCurveTo(...p) : sh.lineTo(...p));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: width - .1, bevelThickness: .05, bevelSize: .05, bevelSegments: 2 });
+  return part(parent, geo, colour, 0, 0, -(width - .1) / 2);
+}
+function wheel(v, x, z, r) {
+  const w = joint(v, x, r, z);
+  part(w, tyreGeo, "#17181b", 0, 0, 0, r, r, .18); part(w, tyreGeo, "#c9ced3", 0, 0, 0, r * .55, r * .55, .2);
+  [0, Math.PI / 2].forEach(a => { part(w, cube, "#6b7278", 0, 0, 0, r, .04, .22).rotation.z = a; });
+  w.userData.r = r; return w;
+}
+function car(colour) {
+  const v = new THREE.Group(), glass = "#2c4252";
+  panel(v, [[-1.3, .3], [-1.34, .62, -1.32, .8], [-.95, .86], [.65, .86], [1.15, .82, 1.32, .62], [1.34, .3]], 1.15, colour);
+  panel(v, [[-.85, .84], [-.55, 1.32, -.3, 1.34], [.3, 1.34], [.5, 1.32, .82, .84]], 1.04, colour);
+  [[[-.7, .9], [-.42, 1.24], [-.04, 1.24], [-.04, .9]], [[.04, .9], [.04, 1.24], [.36, 1.24], [.64, .9]]].forEach(p => panel(v, p, 1.17, glass));
+  [-.4, .4].forEach(z => { part(v, orb, "#fff6c2", 1.36, .62, z, .04, .07, .12); part(v, orb, "#d3261f", -1.37, .66, z, .03, .07, .12); });
+  return { v, wheels: [-.85, .85].flatMap(x => [-.6, .6].map(z => wheel(v, x, z, .27))) };
+}
+function keke() {
+  const v = new THREE.Group(), yellow = "#f4c20d";
+  panel(v, [[-.8, .3], [-.86, .95, -.72, 1.0], [-.3, 1.0], [-.25, .45], [.45, .45], [.6, .9], [.86, .85, .92, .45], [.8, .3]], .98, yellow);
+  panel(v, [[-.82, 1.55], [-.7, 1.82, -.2, 1.82], [.42, 1.8], [.66, 1.76, .68, 1.58]], 1.02, "#1f2a2e"); // canopy
+  [-.47, .47].forEach(z => { [[-.76, 1.28, .06, .56], [.6, 1.23, .05, .72], [-.14, 1.28, .05, .56]].forEach(([x, y, w, h]) => part(v, cube, yellow, x, y, z, w, h, .05)); });
+  part(v, cube, "#86b6c9", .62, 1.25, 0, .03, .55, .84); // windscreen
+  part(v, orb, "#fff6c2", .93, .66, 0, .04, .08, .08);
+  part(v, capsule(.13, .22), "#2d6cb5", .15, 1.0, 0); part(v, orb, "#5a3622", .15, 1.36, 0, .11, .13, .11); // driver
+  return { v, wheels: [wheel(v, .68, 0, .23), wheel(v, -.55, -.52, .24), wheel(v, -.55, .52, .24)] };
+}
+const trunkGeo = new THREE.CylinderGeometry(.07, .13, 1, 8), leafGeo = new THREE.IcosahedronGeometry(1, 1);
+const leafShape = new THREE.Shape(); leafShape.moveTo(0, 0); leafShape.quadraticCurveTo(.55, .24, 1.3, 0); leafShape.quadraticCurveTo(.55, -.24, 0, 0);
+const frondGeo = new THREE.ShapeGeometry(leafShape, 8).rotateX(-Math.PI / 2);
+const frondMat = new THREE.MeshLambertMaterial({ color: "#2f8a3a", side: THREE.DoubleSide });
+function tree(x, z, palm) {
+  const t = joint(scene, x, 0, z), h = palm ? 2.5 : 1.5;
+  part(t, trunkGeo, palm ? "#8a7355" : "#6b4a2b", 0, h / 2, 0, 1, h, 1);
+  if (palm) {
+    for (let i = 0; i < 9; i++) { const f = joint(t, 0, h, 0); f.rotation.set(0, i * .7, i % 2 ? .25 : -.18, "YXZ"); f.add(new THREE.Mesh(frondGeo, frondMat)); }
+    part(t, orb, "#5b7a1f", 0, h - .06, 0, .14, .12, .14);
+  } else {
+    [[-.4, .45], [.4, -.4]].forEach(([dx, tilt]) => { part(t, trunkGeo, "#6b4a2b", dx * .5, h, 0, .5, .8, .5).rotation.z = tilt; });
+    [[0, .75, 0, .62], [-.55, .4, .1, .45], [.55, .45, -.1, .48], [.1, .35, .45, .42], [-.15, .45, -.45, .42], [.05, 1.15, 0, .4]]
+      .forEach(([dx, dy, dz, r], i) => part(t, leafGeo, ["#2f8a3a", "#3d9b42", "#267532"][i % 3], dx, h + dy, dz, r, r * .85, r).rotation.y = i + x);
+  }
+}
+function lawn() {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"); g.fillStyle = "#5e9c47"; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1800; i++) { g.fillStyle = ["#4f8a3a", "#6fb255", "#82bd5c", "#568f40"][i % 4]; g.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 4); }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(30, 16);
+  box(scene, new THREE.MeshLambertMaterial({ map }), 44, .08, 24, 0, -.12, DOOR + 12);
+  // blades of grass and small flowers, drawn in one go each
+  const scatter = (geo, colour, count, y) => {
+    const mesh = new THREE.InstancedMesh(geo, mat(colour), count), o = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const strip = i % 3 === 0;
+      let x = Math.random() * 30 - 15; if (!strip && Math.abs(x) < 3.75) x += x < 0 ? -3.75 : 3.75; // off the paving
+      o.position.set(x, y, strip ? DOOR + 11.2 + Math.random() * 1.2 : DOOR + .4 + Math.random() * 5);
+      o.rotation.y = Math.random() * 3; o.scale.setScalar(.7 + Math.random() * .7); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+    }
+    scene.add(mesh);
+  };
+  scatter(new THREE.ConeGeometry(.04, .17, 3), "#4f9138", 1500, .03);
+  scatter(new THREE.IcosahedronGeometry(.035, 0), "#ffd23f", 90, .11);
+  scatter(new THREE.IcosahedronGeometry(.035, 0), "#e8556d", 90, .1);
+}
 function compound() {
-  const F = DOOR + 4.8, rail = paint("#054d08"), post = paint("#fb4801"), leaf = paint("#2f8a3a"), trunk = paint("#6b4a2b"), tyre = paint("#1b1b1b");
-  box(scene, paint("#6fa85a"), 44, .08, 24, 0, -.12, DOOR + 12);
+  const F = DOOR + 4.8, rail = paint("#054d08"), post = paint("#fb4801"), leaf = paint("#2f8a3a");
+  lawn();
   box(scene, paint("#c9c4b8"), 44, .06, 1.6, 0, -.05, DOOR + 6.4); // pavement
   box(scene, paint("#3f4145"), 44, .06, 3.6, 0, -.04, DOOR + 9.2); // road
   for (let x = -20; x <= 20; x += 2.5) box(scene, paint("#f2d14b"), 1, .01, .1, x, 0, DOOR + 9.2);
@@ -542,17 +611,13 @@ function compound() {
     box(scene, post, .16, 1.1, .16, s * .95, .55, F);
     box(scene, paint("#8a5a3a"), .5, .4, .5, s * 2.6, .2, DOOR + .8); box(scene, leaf, .42, .45, .42, s * 2.6, .6, DOOR + .8); // planters
   });
-  for (let x = -16; x <= 16; x += 5.3) {
-    box(scene, trunk, .22, 1.6, .22, x, .8, DOOR + 5.35);
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(.8, 0), leaf); crown.position.set(x, 2, DOOR + 5.35); scene.add(crown);
-  }
+  [-13, -8.4, -4.4, 4.4, 8.4, 13].forEach((x, i) => tree(x, DOOR + 5.25, i % 3 === 1));
+  [-9, -2.5, 3, 10].forEach((x, i) => tree(x, DOOR + 11.8, i % 2 === 0));
   ["#d9a066", "#e8d8b0", "#b9c7cc", "#d98b6a", "#cfd8a8"].forEach((wall, i) => box(scene, windows(wall), 4.6, 3 + (i % 3), 2, -11 + i * 5.5, (3 + (i % 3)) / 2, DOOR + 13.5));
   // a keke and a car passing
-  [["#f4c20d", 1.5, 1.4, DOOR + 8.4, 2.6], ["#b9302a", 2.4, .7, DOOR + 10, -3.6]].forEach(([colour, w, h, z, speed]) => {
-    const v = new THREE.Group(); scene.add(v); v.position.set(speed > 0 ? -14 : 8, 0, z);
-    box(v, paint(colour), w, h * .55, 1, 0, .3 + h * .27, 0); box(v, paint("#35414c"), w * .6, h * .42, .96, 0, .3 + h * .74, 0); box(v, paint(colour), w * .66, .08, 1.02, 0, .34 + h * .95, 0);
-    [-w * .33, w * .33].forEach(x => [-.5, .5].forEach(dz => box(v, tyre, .36, .36, .14, x, .18, dz)));
-    traffic.push({ v, speed });
+  [[keke(), DOOR + 8.4, 2.6, -14], [car("#b9302a"), DOOR + 10, -3.6, 8]].forEach(([ride, z, speed, x]) => {
+    ride.v.position.set(x, 0, z); ride.v.rotation.y = speed > 0 ? 0 : Math.PI; scene.add(ride.v);
+    traffic.push({ ...ride, speed });
   });
   // three shoppers, starting at different points so some are inside and some arriving
   ["#2d6cb5", "#b4465a", "#e8c547"].forEach((shirt, i) => {
@@ -568,7 +633,7 @@ function compound() {
 }
 function life(dt) {
   people.forEach(n => walkPerson(n, dt));
-  traffic.forEach(t => { t.v.position.x += t.speed * dt; if (Math.abs(t.v.position.x) > 18) t.v.position.x = -Math.sign(t.speed) * 18; });
+  traffic.forEach(t => { t.wheels.forEach(w => { w.rotation.z -= Math.abs(t.speed) * dt / w.userData.r; }); t.v.position.x += t.speed * dt; if (Math.abs(t.v.position.x) > 18) t.v.position.x = -Math.sign(t.speed) * 18; });
   const sky = camera.position.z > DOOR ? "#bfe3ff" : "#eef3e8";
   scene.background.set(sky); scene.fog.color.set(sky);
 }
