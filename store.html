@@ -218,9 +218,14 @@ function tiles(w, d) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(w / .8, d / .8);
   return new THREE.MeshLambertMaterial({ map });
 }
+function backToBack(front) { // a second face, so the sign never vanishes when you look back at it
+  const rear = front.clone(); rear.rotation.y += Math.PI;
+  rear.position.z -= Math.cos(front.rotation.y) * .01; scene.add(rear);
+}
 function sign(text, x, z, turn) {
   const s = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .5), new THREE.MeshBasicMaterial({ map: label(text, "#054d08", 480, 100) }));
   s.position.set(x, 2.5, z); s.rotation.y = turn; scene.add(s);
+  backToBack(s);
 }
 // Fill a run of shelf columns: every product gets a share, and its facings always sit together
 const cluster = (list, columns) => Array.from({ length: columns }, (_, i) => list[Math.floor(i * list.length / columns)]);
@@ -460,6 +465,13 @@ function walk(step) {
   if (free(x, c.z)) c.x = x;
   if (free(c.x, z)) c.z = z;
 }
+// Like a steering wheel: the farther your finger is from the middle of the screen, the sharper the turn
+function steer(dt) {
+  if (!down) return;
+  const off = THREE.MathUtils.clamp((down.clientX - innerWidth / 2) / (innerWidth / 2), -1, 1);
+  const pull = Math.max(0, Math.abs(off) - .12) / .88; // small middle zone goes straight
+  camera.rotation.y -= Math.sign(off) * Math.pow(pull, 1.5) * 2.6 * dt;
+}
 function driveTo(a) {
   const c = camera.position, front = -1, back = -length - 5;
   const inAisle = c.z <= -2.4 && c.z >= -length - 3.6;
@@ -494,7 +506,7 @@ cv.onpointermove = e => {
   const dx = e.clientX - down.clientX, dy = e.clientY - down.clientY;
   down = e; moved += Math.abs(dx) + Math.abs(dy);
   // Looking: you drag the room. Walking: you steer the trolley, so swipe left to turn left
-  camera.rotation.y += dx * (walking ? -.006 : .006);
+  if (!walking) camera.rotation.y += dx * .006; // while walking, steer() does the turning
   if (!walking) camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dy * .003, -.6, .4); // walking steers sideways only
   // Panning first means this touch only looks around; it can never start walking until you lift and press again
   if (!walking && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) { clearTimeout(timer); moved = Math.max(moved, 11); }
@@ -627,7 +639,7 @@ function decorate(e) {
     for (let z = -4.6; z > -3 - length; z -= 2.6) garland(e, cx - 1.55, cx + 1.55, z, 2.4, bulbs);
     garland(e, cx - GAP / 2, cx + GAP / 2, -1.2, 2.55, bulbs); garland(e, cx - GAP / 2, cx + GAP / 2, back, 2.5, bulbs);
     const hello = new THREE.MeshBasicMaterial({ map: label(e.greeting, e.colors.primary, 720, 100), side: THREE.FrontSide });
-    add(scene, new THREE.PlaneGeometry(3.4, .47), hello, cx, 3.05, -3);
+    backToBack(add(scene, new THREE.PlaneGeometry(3.4, .47), hello, cx, 3.05, -3));
   }
   for (let r = 0; r <= cats.length; r++) emblem(e, r * GAP - GAP / 2, 1.9, -3.1);
   const colours = (e.lights || [e.colors.primary, e.colors.gold, e.colors.accent]).map(glow);
@@ -720,7 +732,7 @@ let lit = -1;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
   if (path.length) drive(dt);
-  else if (walking) walk(dt * 2.4);
+  else if (walking) { steer(dt); walk(dt * 2.4); }
   if (walking || path.length) camera.rotation.x += (-.1 - camera.rotation.x) * Math.min(1, dt * 8); // hold eye level while moving
   const a = aisleAt(camera.position.x);
   if (a !== lit && cats.length) {
