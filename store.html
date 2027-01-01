@@ -17,7 +17,7 @@ button:disabled{opacity:.5}
 #bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none}
 #bar button{pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:none}
 #say{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));background:#fff;border:3px solid #067e03;border-radius:14px;padding:12px;display:grid;gap:8px;box-shadow:0 6px 20px #0004}
-#say[hidden],#cartBtn[hidden]{display:none}
+#say[hidden],#cartBtn[hidden],#bar[hidden]{display:none}
 #guide{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;background:#fff;border:3px solid #fb4801;border-radius:14px;padding:8px 10px}
 #guide[hidden]{display:none}
 #guide span{flex:1}
@@ -400,7 +400,7 @@ function say(key, text, buttons = "") {
 }
 $("say").onclick = e => {
   if (e.target.dataset.pay) cartSheet();
-  if (e.target.dataset.back) { camera.position.set(0, 1.55, DOOR + 4.2); camera.rotation.set(-.1, 0, 0); path = []; }
+  if (e.target.dataset.back) startSkit();
   if (e.target.dataset.pay || e.target.dataset.stay) $("say").hidden = true;
 };
 let stride = 0, lastX = 0, lastZ = 0;
@@ -640,7 +640,7 @@ const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.fr
 stars.visible = false; scene.add(stars);
 function life(dt) {
   people.forEach(n => walkPerson(n, dt));
-  traffic.forEach(t => {
+  if (!skit) traffic.forEach(t => {
     const ahead = (camera.position.x - t.v.position.x) * Math.sign(t.speed);
     if (Math.abs(camera.position.z - t.v.position.z) < 1 && ahead > 0 && ahead < 3.5) return; // stops for you
     t.wheels.forEach(w => { w.rotation.z -= Math.abs(t.speed) * dt / w.userData.r; }); t.v.position.x += t.speed * dt; if (Math.abs(t.v.position.x) > 18) t.v.position.x = -Math.sign(t.speed) * 18; });
@@ -792,6 +792,7 @@ function clearTrolley() {
 }
 const wayIn = c => [...(c.z > DOOR + 4.8 ? [[0, DOOR + 5.6]] : []), [0, Math.min(c.z, DOOR + 1)]];
 function driveTo(a) {
+  if (skit) return;
   const c = camera.position, front = -1, back = -length - 5;
   const inAisle = c.z <= -2.4 && c.z >= -length - 3.6;
   const way = Math.abs(c.z - front) < Math.abs(c.z - back) ? front : back;
@@ -816,6 +817,7 @@ const arm = () => { clearTimeout(timer); timer = setTimeout(() => { walking = wa
 function lift() { clearTimeout(timer); down = null; walking = false; }
 cv.oncontextmenu = e => e.preventDefault();
 cv.onpointerdown = e => {
+  if (skit) { skit.t = Math.max(skit.t, 13.9); return; }
   if (down) return;
   down = start = e; moved = 0; walked = false; path = [];
   cv.setPointerCapture(e.pointerId); arm();
@@ -1034,7 +1036,7 @@ function results(term) {
     <span class="row"><button data-go="${esc(p.id)}">Guide me</button><button class="alt" data-take="${esc(p.id)}">Drive</button></span></div>`).join("") || (term.trim() ? "<p>Nothing matched. Try another word.</p>" : "");
 }
 $("find").onclick = () => {
-  if (!P.length) return;
+  if (!P.length || skit) return;
   idx = idx || buildProductIndex(P);
   show(`<input id="q" type="search" placeholder="What are you looking for?" autocomplete="off"><div id="found" style="display:grid;gap:10px"></div><button class="alt" data-close="1">Close</button>`);
   $("q").oninput = e => results(e.target.value); $("q").focus();
@@ -1046,11 +1048,95 @@ $("veil").addEventListener("click", e => {
   if (e.target.dataset.take) { path = route(t); endTurn = t.turn; }
 });
 
+/* ---------- "Take me back": angels, an ear, a police escort and GBO, watched from outside your body ---------- */
+let skit = null;
+function angel() {
+  const f = figure({ top: "#ffffff", legs: "#f4f4ff", woman: true });
+  [-1, 1].forEach(side => [.35, 0, -.35].forEach((tilt, i) => {
+    const w = new THREE.Mesh(frondGeo, new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.DoubleSide }));
+    const j = joint(f.g, side * .08, 1.35 - i * .08, -.16); j.rotation.z = side * tilt; j.add(w);
+    w.rotation.x = Math.PI / 2; w.scale.set(side * (.75 - i * .14), 1, .8);
+  }));
+  add(f.g, new THREE.TorusGeometry(.15, .022, 8, 24), glow("#ffd54a"), 0, 1.93, 0).rotation.x = Math.PI / 2;
+  return f;
+}
+function cast(f) { f.g.rotation.order = "YXZ"; return f; }
+function startSkit() {
+  const c = camera.position, from = new THREE.Vector3(c.x, 0, c.z);
+  const hero = cast(figure({ top: "#fb4801", legs: "#33506b" })), angels = [0, 1, 2].map(() => cast(angel()));
+  const police = cast(figure({ top: "#15161a", legs: "#15161a", guard: true }));
+  const badge = add(police.g, new THREE.PlaneGeometry(.26, .075), new THREE.MeshBasicMaterial({ map: label("POLICE", "#15161a", 180, 50) }), 0, 1.28, .132);
+  const road = new THREE.Vector3(0, 0, DOOR + 8.4);
+  police.g.position.set(-.55, 0, road.z);
+  const drag = [from, ...(from.z > DOOR + 13 ? [new THREE.Vector3(0, 0, DOOR + 14)] : []), road];
+  hero.g.position.copy(from);
+  traffic.forEach(t => { t.v.position.x = -Math.sign(t.speed) * 15; }); // police has stopped the traffic
+  skit = { t: 0, hero, angels, police, drag };
+  path = []; stopGuide(); down = null; walking = false; clearTimeout(timer);
+  [hands, trolley].forEach(o => { o.visible = false; });
+  ["say", "veil", "bar"].forEach(id => { $(id).hidden = true; });
+  camera.position.set(from.x + 2.6, 2.2, from.z + 3);
+}
+// a point part of the way along a line of points
+function along(points, k) {
+  const n = points.length - 1, i = Math.min(n - 1, Math.floor(k * n));
+  return new THREE.Vector3().lerpVectors(points[i], points[i + 1], k * n - i);
+}
+function legs(f, time, amount) {
+  f.limbs.slice(0, 2).forEach((l, i) => { l.rotation.x = Math.sin(time * 9 + i * Math.PI) * amount; l.userData.bend.rotation.x = amount * .7; });
+}
+const face = (f, dx, dz) => { f.g.rotation.y = Math.atan2(dx, dz); };
+function playSkit(dt) {
+  const k = skit, t = (k.t += dt), { hero, angels, police } = k, h = hero.g.position;
+  const ease = (a, b) => THREE.MathUtils.smoothstep(t, a, b);
+  const caption = t < 2.5 ? "The angels have arrived…" : t < 7 ? "Oya, come here! Who sent you to oblivion?" : t < 8 ? "Officer, he is all yours." : t < 12.5 ? "Police escort. Straight back to the shop." : "GBO!";
+  $("note").textContent = caption; $("note").hidden = false; $("note").style.font = t < 12.5 ? "bold 18px system-ui" : "900 64px system-ui";
+  angels.forEach((a, i) => {
+    const side = (i - 1) * 1.1, fly = Math.sin(t * 3 + i) * .06;
+    if (t < 2.5) { a.g.position.set(h.x + side, 8 - ease(0, 2.2) * 7.75 + fly, h.z - .9); face(a, h.x - a.g.position.x, h.z - a.g.position.z); }
+    else if (i) { a.g.position.y += dt * (t > 7 ? 2.5 : 0); if (t <= 7) a.g.position.set(h.x + side, .5 + fly, h.z - .9); }
+  });
+  if (t < 2.5) { hero.limbs[2].rotation.z = 2.4 * ease(1, 2); hero.limbs[3].rotation.z = -2.4 * ease(1, 2); face(hero, 0, -1); } // hands up
+  else if (t < 7) { // dragged by the ear
+    const p = along(k.drag, ease(2.5, 7)), next = along(k.drag, Math.min(1, ease(2.5, 7) + .02)), dir = next.sub(p);
+    if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1); dir.normalize();
+    h.copy(p); face(hero, dir.x, dir.z); hero.g.rotation.x = .28; hero.g.rotation.z = .2; legs(hero, t, .7);
+    hero.limbs[2].rotation.z = 1.2 + Math.sin(t * 14) * .5; hero.limbs[3].rotation.z = -1.2 + Math.sin(t * 12) * .5;
+    angels[0].g.position.set(p.x + dir.x * .6 - dir.z * .2, .25, p.z + dir.z * .6 + dir.x * .2); face(angels[0], dir.x, dir.z);
+    angels[0].limbs[3].rotation.x = 1.45;
+  } else {
+    if (t > 8) angels[0].g.position.y += dt * 2.5;
+    const gate = new THREE.Vector3(0, 0, DOOR + 4.8), door = new THREE.Vector3(0, 0, DOOR + 1);
+    const p = along([k.drag.at(-1), gate, door], ease(8, 12.5));
+    h.copy(p); face(hero, 0, -1); face(police, 0, -1); hero.g.rotation.z = 0;
+    police.g.position.set(p.x - .55, 0, p.z + .1); police.limbs[2].rotation.z = 1.15;
+    const moving = t > 8 && t < 12.5 ? .5 : 0;
+    legs(hero, t, moving); legs(police, t, moving);
+    hero.limbs[2].rotation.z = hero.limbs[3].rotation.z = 0;
+    hero.g.rotation.x = t > 12.5 ? ease(12.5, 12.9) * 1.45 : 0; // GBO
+  }
+  // the camera follows from the side
+  const want = new THREE.Vector3(h.x + 2.6, 2.2, h.z + 3), shake = t > 12.8 && t < 13.3 ? Math.sin(t * 90) * .06 : 0;
+  camera.position.lerp(want, Math.min(1, dt * 4)); camera.position.y += shake;
+  camera.lookAt(h.x, 1, h.z);
+  const open = THREE.MathUtils.clamp(ease(11, 12), 0, 1);
+  doors.forEach(({ d, side }) => { d.position.x = side * (.6 + open * 1.15); });
+  if (t >= 14) endSkit();
+}
+function endSkit() {
+  const { hero, angels, police } = skit;
+  [hero, police, ...angels].forEach(f => scene.remove(f.g));
+  skit = null; shopped = false; saying = "";
+  camera.position.set(0, 1.55, DOOR + 1.6); camera.rotation.set(-.1, 0, 0);
+  $("note").hidden = true; $("note").style.font = ""; $("bar").hidden = false;
+}
+
 const clock = new THREE.Clock();
 let lit = -1;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
-  if (path.length) drive(dt);
+  if (skit) playSkit(dt);
+  else if (path.length) drive(dt);
   else if (walking) { steer(dt); walk(dt * 2.4); }
   if (walking || path.length) camera.rotation.x += (-.1 - camera.rotation.x) * Math.min(1, dt * 8); // hold eye level while moving
   const a = aisleAt(camera.position.x);
@@ -1059,10 +1145,9 @@ renderer.setAnimationLoop(() => {
     document.querySelectorAll("#top button:not(#find)").forEach((b, i) => b.setAttribute("aria-pressed", i === a));
   }
   loadNearby();
-  clearTrolley();
-  door(dt);
+  if (!skit) { clearTrolley(); door(dt); }
   life(dt);
-  guide(clock.elapsedTime);
+  if (!skit) guide(clock.elapsedTime);
   motion.forEach(f => f(dt, clock.elapsedTime));
   renderer.render(scene, camera);
 });
